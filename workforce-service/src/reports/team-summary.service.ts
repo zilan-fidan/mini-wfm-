@@ -3,6 +3,7 @@ import { RpcException } from '@nestjs/microservices';
 import { isISO8601 } from 'class-validator';
 import { DataSource, EntityTarget, ObjectLiteral } from 'typeorm';
 import { Team } from '../teams/entities/team.entity';
+import { TeamMembership } from '../workforce-users/entities/team-membership.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
 import { WorkOrder } from '../work-orders/entities/work-order.entity';
 import { WorkOrderStatus } from '../work-orders/enums/work-order-status.enum';
@@ -50,8 +51,7 @@ export class TeamSummaryService {
    * Kapsam:
    * - İş emirleri: dueAt değeri [from, to) aralığına düşenler, ekibe göre gruplanır.
    *   Geciken = dueAt < şimdi ve durumu COMPLETED/CANCELLED değil (listedeki isOverdue ile aynı kural).
-   * - Vardiya saati: ekibin (şu anki) üyelerinin [from, to) ile kesişen vardiyaları; yalnızca aralık
-   *   içinde kalan kısım sayılır: least(end_at, to) - greatest(start_at, from).
+   * - Vardiya saati: vardiya, rapor aralığı ve ekip üyeliğinin ortak süresi ekibe yazılır.
    * - Aktif üye sayısı: is_active = true olan üyeler.
    *
    * Her tablo AYRI bir CTE'de kendi başına gruplanır, sonra ekip tablosuna LEFT JOIN edilir.
@@ -90,13 +90,18 @@ export class TeamSummaryService {
       ),
       shift_hours AS (
         SELECT
-          wu.team_id,
-          SUM(EXTRACT(EPOCH FROM (LEAST(s.end_at, $2) - GREATEST(s.start_at, $1)))) / 3600 AS hours
+          membership.team_id,
+          SUM(EXTRACT(EPOCH FROM (
+            LEAST(s.end_at, $2, membership.ended_at) -
+            GREATEST(s.start_at, $1, membership.started_at)
+          ))) / 3600 AS hours
         FROM ${this.table(Shift)} s
-        JOIN ${this.table(WorkforceUser)} wu ON wu.id = s.workforce_user_id
-        WHERE wu.team_id IS NOT NULL
-          AND s.start_at < $2 AND s.end_at > $1
-        GROUP BY wu.team_id
+        JOIN ${this.table(TeamMembership)} membership
+          ON membership.workforce_user_id = s.workforce_user_id
+          AND membership.started_at < LEAST(s.end_at, $2)
+          AND (membership.ended_at IS NULL OR membership.ended_at > GREATEST(s.start_at, $1))
+        WHERE s.start_at < $2 AND s.end_at > $1
+        GROUP BY membership.team_id
       )
       SELECT
         t.id   AS team_id,

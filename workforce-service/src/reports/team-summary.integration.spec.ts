@@ -11,6 +11,8 @@ import { WorkOrderStatusHistory } from '../work-orders/entities/work-order-statu
 import { WorkOrderStatus } from '../work-orders/enums/work-order-status.enum';
 import { WorkOrderPriority } from '../work-orders/enums/work-order-priority.enum';
 import { TeamSummaryService } from './team-summary.service';
+import { TeamMembership } from '../workforce-users/entities/team-membership.entity';
+import { CreateTeamMembership1795700000000 } from '../migrations/CreateTeamMembership1795700000000';
 
 /*
  * Bilinen veri seti (aralık: 2026-11-01T00:00Z → 2026-11-08T00:00Z, "şimdi": 2026-11-05T00:00Z)
@@ -45,6 +47,7 @@ describe('Ekip özet raporu (PostgreSQL entegrasyon)', () => {
   let beta: Team;
   let empty: Team;
   let accountId: number;
+  let legacyUserId: number;
   const schema = `team_summary_test_${process.pid}_${Date.now()}`;
   const range = { from: '2026-11-01T00:00:00Z', to: '2026-11-08T00:00:00Z' };
   const now = new Date('2026-11-05T00:00:00Z');
@@ -77,7 +80,7 @@ describe('Ekip özet raporu (PostgreSQL entegrasyon)', () => {
   };
 
   beforeAll(async () => {
-    const entities = [Team, WorkforceUser, Account, Shift, WorkOrder, WorkOrderStatusHistory];
+    const entities = [Team, WorkforceUser, Account, Shift, WorkOrder, WorkOrderStatusHistory, TeamMembership];
     const tables = getMetadataArgsStorage().tables.filter((t) => entities.includes(t.target as typeof Team));
     const originalSchemas = tables.map((t) => t.schema);
     tables.forEach((t) => { t.schema = schema; });
@@ -93,6 +96,8 @@ describe('Ekip özet raporu (PostgreSQL entegrasyon)', () => {
     }
     await db.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
     await db.synchronize();
+    // Bu tabloyu entity senkronizasyonu yerine gerçek migration kurar.
+    await db.query(`DROP TABLE "${schema}".team_membership`);
     service = new TeamSummaryService(db);
 
     accountId = (await db.getRepository(Account).save({ username: 'planner', passwordHash: 'x', role: AccountRole.ADMIN })).id;
@@ -105,6 +110,11 @@ describe('Ekip özet raporu (PostgreSQL entegrasyon)', () => {
       { firstname: 'B', lastname: 'Bir', registrationNumber: 'RPT-B1', teamId: beta.id, isActive: true },
       { firstname: 'Ekipsiz', lastname: 'Kişi', registrationNumber: 'RPT-U1', teamId: null, isActive: true },
     ]);
+
+    legacyUserId = a1.id;
+    await db.transaction(async (manager) => {
+      await new CreateTeamMembership1795700000000().up(manager.queryRunner!);
+    });
 
     await workOrder(alfa.id, WorkOrderStatus.OPEN, '2026-11-02T10:00:00Z');
     await workOrder(alfa.id, WorkOrderStatus.ASSIGNED, '2026-11-01T00:00:00Z');
@@ -193,6 +203,42 @@ describe('Ekip özet raporu (PostgreSQL entegrasyon)', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('ekip değişse de geçişten önceki saatler eski ekipte kalır', async () => {
+    const users = db.getRepository(WorkforceUser);
+    const memberships = db.getRepository(TeamMembership);
+    await users.update(legacyUserId, { teamId: null });
+    await users.update(legacyUserId, { teamId: beta.id });
+
+    const history = await memberships.find({ where: { workforceUserId: legacyUserId }, order: { id: 'ASC' } });
+    expect(history.map((membership) => membership.teamId)).toEqual([alfa.id, beta.id]);
+    expect(history[0].endedAt).toBeInstanceOf(Date);
+    expect(history[1].startedAt.getTime()).toBeGreaterThanOrEqual(history[0].endedAt!.getTime());
+    expect(history[1].endedAt).toBeNull();
+    expect(await rowOf(alfa)).toMatchObject({ activeMemberCount: 1, shiftHours: 19 });
+    expect(await rowOf(beta)).toMatchObject({ activeMemberCount: 2, shiftHours: 1.5 });
+
+    // Geçişi test vardiyasının içine yerleştir: 08.00–11.00 Alfa, 11.00–12.00 ekipsiz, 12.00–16.00 Beta.
+    await memberships.update(history[0].id, { endedAt: new Date('2026-11-02T11:00:00Z') });
+    await memberships.update(history[1].id, { startedAt: new Date('2026-11-02T12:00:00Z') });
+    expect(await rowOf(alfa)).toMatchObject({ shiftHours: 14 });
+    expect(await rowOf(beta)).toMatchObject({ shiftHours: 5.5 });
+  });
+
+  it('yeni üyenin kaydını oluşturur ve geri alınan değişiklik geçmişe yansımaz', async () => {
+    const user = await db.getRepository(WorkforceUser).save({
+      firstname: 'Yeni', lastname: 'Üye', registrationNumber: 'RPT-NEW', teamId: alfa.id,
+    });
+    await expect(db.transaction(async (manager) => {
+      await manager.update(WorkforceUser, user.id, { teamId: beta.id });
+      throw new Error('rollback');
+    })).rejects.toThrow('rollback');
+
+    const memberships = await db.getRepository(TeamMembership).findBy({ workforceUserId: user.id });
+    expect(memberships).toEqual([
+      expect.objectContaining({ teamId: alfa.id, startedAt: expect.any(Date), endedAt: null }),
+    ]);
   });
 
   it.each([

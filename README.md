@@ -828,7 +828,11 @@ Zamanlayıcı her kopyanın kendi içinde çalışır. 3 kopya varsa iş her 15 
 | `activeMemberCount` | Ekipteki `is_active = true` personel sayısı |
 | `workOrders.<DURUM>` | `due_at` değeri `[from, to)` içinde olan ve ekibe atanmış iş emirleri, duruma göre |
 | `workOrders.overdue` | Aynı iş emirlerinden `due_at < şimdi` ve COMPLETED/CANCELLED olmayanlar (listedeki `isOverdue` ile aynı kural) |
-| `shiftHours` | Ekip üyelerinin aralıkla kesişen vardiyaları; yalnızca aralık içindeki kısım: `LEAST(end_at, to) - GREATEST(start_at, from)`. Pasif üyelerin çalıştığı saatler de sayılır. 2 basamağa yuvarlanır |
+| `shiftHours` | Vardiya, rapor aralığı ve personelin ekip üyeliğinin kesişen saatleri. Ekip değişimi vardiyanın ortasına denk gelirse süre ekiplere bölünür. Ekipsiz süreler sayılmaz. Pasif personelin üyelik dönemindeki saatler de sayılır. Sonuç 2 basamağa yuvarlanır. |
+
+Üyelik geçmişi, personelin ekip alanı değiştiğinde aynı PostgreSQL transaction'ında kaydedilir.
+Migration öncesindeki üyelik değişiklikleri bilinmediğinden ilk kayıt mevcut ekipten türetilir ve
+geçmiş vardiyalara da uygulanır. Rapor mevcut ekipleri listeler.
 
 ### Tek sorgu
 
@@ -851,10 +855,17 @@ SELECT COUNT(*) FROM workforce.work_order
 WHERE team_id = 1 AND due_at >= '2026-11-01T00:00:00Z' AND due_at < '2026-11-08T00:00:00Z'
   AND due_at < now() AND status NOT IN ('COMPLETED', 'CANCELLED');
 
--- Aralık içindeki vardiya saati
-SELECT SUM(EXTRACT(EPOCH FROM LEAST(s.end_at, '2026-11-08T00:00:00Z') - GREATEST(s.start_at, '2026-11-01T00:00:00Z'))) / 3600
-FROM workforce.shift s JOIN workforce.workforce_user wu ON wu.id = s.workforce_user_id
-WHERE wu.team_id = 1 AND s.start_at < '2026-11-08T00:00:00Z' AND s.end_at > '2026-11-01T00:00:00Z';
+-- Aralık içindeki vardiya ve ekip üyeliğinin ortak süresi
+SELECT SUM(EXTRACT(EPOCH FROM (
+  LEAST(s.end_at, '2026-11-08T00:00:00Z', m.ended_at) -
+  GREATEST(s.start_at, '2026-11-01T00:00:00Z', m.started_at)
+))) / 3600
+FROM workforce.shift s
+JOIN workforce.team_membership m ON m.workforce_user_id = s.workforce_user_id
+WHERE m.team_id = 1
+  AND s.start_at < '2026-11-08T00:00:00Z' AND s.end_at > '2026-11-01T00:00:00Z'
+  AND m.started_at < LEAST(s.end_at, '2026-11-08T00:00:00Z')
+  AND (m.ended_at IS NULL OR m.ended_at > GREATEST(s.start_at, '2026-11-01T00:00:00Z'));
 ```
 
 workforce-service'te TypeORM `logging: 'all'` açık olduğundan, rapor isteği sırasında logda tek bir `query:` satırı görünür.
