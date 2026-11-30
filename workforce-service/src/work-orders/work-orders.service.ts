@@ -11,7 +11,7 @@ import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity
 import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
 import {IS_OVERDUE_SQL,WORK_ORDER_ALIAS,resolveSortDirection,resolveWorkOrderSortColumn,} from './constants/work-order-list';
 import { workOrderNotFound, workOrderVersionConflict } from './constants/work-order-errors';
-import { WorkOrderEventsPublisher } from '../events/work-order-events.publisher';
+import { WorkOrderOutbox } from '../events/work-order-outbox.service';
 import {
   WORK_ORDER_ASSIGNED,
   WORK_ORDER_STATUS_CHANGED,
@@ -26,7 +26,7 @@ export class WorkOrdersService {
     @InjectRepository(WorkOrder)
     private readonly workOrderRepository: Repository<WorkOrder>,
     private readonly dataSource: DataSource,
-    private readonly workOrderEvents: WorkOrderEventsPublisher,
+    private readonly workOrderEvents: WorkOrderOutbox,
   ) {}
 
   // 1. Yeni iş emri oluşturma
@@ -214,10 +214,7 @@ async changeWorkOrderStatus(
   expectedVersion: number,
 
 ): Promise<WorkOrder> {
-  // B22: Olaylar transaction içinde yalnızca hazırlanır, commit'ten SONRA yayınlanır.
-  // Transaction içinde yayınlasaydık rollback olan bir değişikliğin olayı çıkabilirdi.
-  // Callback hata fırlatırsa await de fırlatır ve publish satırına hiç gelinmez.
-  const { workOrder, events } = await this.dataSource.transaction(async (manager) => {
+  return this.dataSource.transaction(async (manager) => {
     // 1. İş emrini kilitleyerek getir
     const workOrder = await manager
       .getRepository(WorkOrder)
@@ -426,13 +423,9 @@ async changeWorkOrderStatus(
       });
     }
 
-    return { workOrder: updated, events: drafts };
+    await this.workOrderEvents.enqueue(manager, drafts.map((draft) => ({ draft })));
+    return updated;
   });
-
-  // Commit tamamlandı. Yayın beklenmez ve hata fırlatmaz: RabbitMQ kapalıysa da yanıt döner (B23)
-  this.workOrderEvents.publish(events);
-
-  return workOrder;
 }
 
 async findWorkOrderHistory(workOrderId: number) {

@@ -1,3 +1,6 @@
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { OutboxEvent } from './outbox-event.entity';
+import { WorkOrderOutbox } from './work-order-outbox.service';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientsModule, Transport } from '@nestjs/microservices';
@@ -7,6 +10,7 @@ import { WorkOrderEventsPublisher } from './work-order-events.publisher';
 
 @Module({
   imports: [
+    TypeOrmModule.forFeature([OutboxEvent]),
     // Bağlantı ilk emit'te kurulur: RabbitMQ kapalıyken servis yine açılır (B23)
     ClientsModule.registerAsync([
       {
@@ -27,6 +31,7 @@ import { WorkOrderEventsPublisher } from './work-order-events.publisher';
   ],
   providers: [
     WorkOrderEventsPublisher,
+    WorkOrderOutbox,
     {
       provide: EVENT_PUBLISH_TIMEOUT_MS,
       inject: [ConfigService],
@@ -34,6 +39,6 @@ import { WorkOrderEventsPublisher } from './work-order-events.publisher';
         config.get('RABBITMQ_PUBLISH_TIMEOUT_MS', { infer: true }),
     },
   ],
-  exports: [WorkOrderEventsPublisher],
+  exports: [WorkOrderOutbox],
 })
 export class EventsModule {}

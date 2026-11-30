@@ -2,7 +2,6 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CorrelationContextService } from '../../common/correlation/correlation-context.service';
-import { WorkOrderEventsPublisher } from '../../events/work-order-events.publisher';
 import { WORK_ORDER_OVERDUE } from '../../events/work-order-events';
 import { OVERDUE_CHECK_JOB, OverdueCheckJob } from './overdue-check.job';
 import { OverdueClaim, OverdueWorkOrdersService } from './overdue-work-orders.service';
@@ -21,8 +20,7 @@ const claim = (id: number): OverdueClaim => ({
 });
 
 describe('OverdueCheckJob', () => {
-  let overdue: { claimOverdue: jest.Mock; releaseClaim: jest.Mock };
-  let events: { publishAndConfirm: jest.Mock };
+  let overdue: { claimOverdue: jest.Mock };
   let correlation: CorrelationContextService;
   let registry: SchedulerRegistry;
   let job: OverdueCheckJob;
@@ -31,14 +29,12 @@ describe('OverdueCheckJob', () => {
   let errorSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    overdue = { claimOverdue: jest.fn().mockResolvedValue([]), releaseClaim: jest.fn().mockResolvedValue(undefined) };
-    events = { publishAndConfirm: jest.fn().mockResolvedValue(true) };
+    overdue = { claimOverdue: jest.fn().mockResolvedValue([]) };
     correlation = new CorrelationContextService();
     registry = new SchedulerRegistry();
     const config = { get: jest.fn().mockReturnValue('* * * * *') } as unknown as ConfigService;
     job = new OverdueCheckJob(
       overdue as unknown as OverdueWorkOrdersService,
-      events as unknown as WorkOrderEventsPublisher,
       correlation,
       registry,
       config as never,
@@ -63,45 +59,23 @@ describe('OverdueCheckJob', () => {
   });
 
   it('hiç geciken iş emri yoksa da kaç tane bulduğunu loglar', async () => {
-    await expect(job.run()).resolves.toEqual({ found: 0, published: 0, failed: 0, skipped: false });
+    await expect(job.run()).resolves.toEqual({ found: 0, skipped: false });
 
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('0 iş emri bulundu, 0 olay yayınlandı'));
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('0 iş emri bulundu'));
   });
 
-  it('her sahiplenilen iş emri için türetilmiş eventId ile bir olay yayınlar', async () => {
-    overdue.claimOverdue.mockResolvedValue([claim(1), claim(2)]);
-
-    await expect(job.run()).resolves.toMatchObject({ found: 2, published: 2, failed: 0 });
-
-    expect(events.publishAndConfirm).toHaveBeenCalledTimes(2);
-    expect(events.publishAndConfirm).toHaveBeenNthCalledWith(1, claim(1).draft, claim(1).eventId);
-    expect(overdue.releaseClaim).not.toHaveBeenCalled();
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('2 iş emri bulundu, 2 olay yayınlandı'));
-  });
-
-  it('yayın başarısız olursa yalnızca o kaydın sahiplenmesi geri alınır ve uyarı loglanır', async () => {
-    overdue.claimOverdue.mockResolvedValue([claim(1), claim(2)]);
-    events.publishAndConfirm.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-
-    await expect(job.run()).resolves.toMatchObject({ found: 2, published: 1, failed: 1 });
-
-    expect(overdue.releaseClaim).toHaveBeenCalledTimes(1);
-    expect(overdue.releaseClaim).toHaveBeenCalledWith(2, claim(2).claimedAt);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('1 yayınlanamadı'));
-  });
-
-  it('olaylar çalışmaya ait correlation id ile yayınlanır', async () => {
-    overdue.claimOverdue.mockResolvedValue([claim(1)]);
+  it('olayları kaydeden servis, çalışmaya ait correlation id ile çağrılır', async () => {
     let seen: string | undefined;
-    events.publishAndConfirm.mockImplementation(async () => {
+    overdue.claimOverdue.mockImplementation(async () => {
       seen = correlation.getCorrelationId();
-      return true;
+      return [claim(1), claim(2)];
     });
 
-    await job.run();
+    await expect(job.run()).resolves.toEqual({ found: 2, skipped: false });
 
     expect(seen).toMatch(/^overdue-check-[0-9a-f-]{36}$/);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(`correlationId=${seen}`));
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('2 iş emri bulundu'));
   });
 
   it('önceki çalışma sürerken yeni tetikleme atlanır', async () => {

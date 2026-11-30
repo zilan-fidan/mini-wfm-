@@ -1,3 +1,4 @@
+import { WorkOrderOutbox } from '../../events/work-order-outbox.service';
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { DataSource, EntityManager, In } from 'typeorm';
@@ -52,7 +53,10 @@ export function overdueEventId(workOrderId: number, dueAt: Date): string {
 
 @Injectable()
 export class OverdueWorkOrdersService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly outbox: WorkOrderOutbox,
+  ) {}
 
   /**
    * Süresi geçmiş, kapanmamış ve henüz bildirilmemiş iş emirlerini sahiplenir:
@@ -113,7 +117,7 @@ export class OverdueWorkOrdersService {
       const teamById = new Map(teams.map((t) => [t.id, t]));
       const occurredAt = now.toISOString();
 
-      return rows
+      const claims: OverdueClaim[] = rows
         .sort((a, b) => a.id - b.id)
         .map((row) => {
           const dueAt = new Date(row.due_at);
@@ -142,21 +146,9 @@ export class OverdueWorkOrdersService {
             },
           };
         });
+      await this.outbox.enqueue(manager, claims);
+      return claims;
     });
-  }
-
-  /**
-   * Yayın başarısız olursa sahiplenmeyi geri alır; kayıt bir sonraki çalışmada tekrar denenir.
-   * `= claimedAt` koşulu: arada dueAt güncellenip alan sıfırlandıysa ya da başka bir çalışma
-   * yeniden sahiplendiyse onun değerine dokunulmaz.
-   */
-  async releaseClaim(workOrderId: number, claimedAt: Date): Promise<void> {
-    await this.dataSource.query(
-      `UPDATE ${this.workOrderTable(this.dataSource.manager)}
-       SET overdue_notified_at = NULL
-       WHERE id = $1 AND overdue_notified_at = $2`,
-      [workOrderId, claimedAt],
-    );
   }
 
   // Şema adı entity metadata'sından alınır (testler ayrı şema kullanır)

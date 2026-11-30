@@ -188,7 +188,7 @@ Error: Config validation error:
 | `DB_DATABASE` | **evet** | metin | — | |
 | `RABBITMQ_URL` | **evet** | `amqp://` / `amqps://` adresi | — | ör. `amqp://wfm:wfm@localhost:5672` |
 | `RABBITMQ_QUEUE` | hayır | metin | `notification_events` | notification-service ile aynı olmalı |
-| `RABBITMQ_PUBLISH_TIMEOUT_MS` | hayır | 100–60000 | `3000` | Olay yayını bu süreyi aşarsa vazgeçilir ve hata loglanır |
+| `RABBITMQ_PUBLISH_TIMEOUT_MS` | hayır | 100–60000 | `3000` | Olay yayını bu süreyi aşarsa outbox üzerinden tekrar denenir |
 | `OVERDUE_CHECK_CRON` | hayır | cron ifadesi | `*/15 * * * *` | Geciken iş emri kontrolünün aralığı. Geliştirmede `* * * * *` (her dakika). Geçersiz ifadede servis açılmaz |
 
 **notification-service** (`notification-service/.env`)
@@ -595,7 +595,7 @@ Aralık bölme medyanda yaklaşık **311 kat** daha hızlıdır.
 
 ## WFM-39 — Bildirimler: RabbitMQ ile asenkron haberleşme
 
-workforce-service iş emri durumu değişince olay yayınlar ve cevabını beklemez. notification-service
+workforce-service iş emri durumu değişince olayı outbox tablosuna kaydeder. notification-service
 olayı kuyruktan alır ve bildirim yazar. İki servis birbirinin ayakta olmasına bağlı değildir.
 
 ### Olaylar
@@ -612,28 +612,17 @@ Kuyruk: `notification_events` (durable). Mesajlar persistent gönderilir; AMQP `
 Her olayda ayrıca `eventId` (UUID, her olay için ayrı), `eventVersion`, `occurredAt` ve `correlationId` bulunur (P8).
 `members` atama ile **aynı transaction içinde** okunan aktif üyelerdir; notification-service workforce-service'e geri sormaz.
 
-### Yayın: transaction'dan sonra (B22)
+### Transactional outbox
 
-`WorkOrdersService.changeWorkOrderStatus` olayları transaction içinde yalnızca hazırlar, commit'ten sonra
-`WorkOrderEventsPublisher.publish` ile yayınlar. Transaction hata verirse (`409`, FK hatası vb.) olay çıkmaz.
-Önce yayınlayıp sonra commit etseydik rollback olan bir atama için bildirim gidebilirdi.
+Durum değişikliği, geçmiş kaydı ve ilgili olaylar aynı PostgreSQL transaction'ında kaydedilir.
+Arka plan yayıncısı `workforce.work_order_outbox` tablosunu saniyede bir kontrol eder. Birden fazla
+servis kopyası çalışırken `FOR UPDATE SKIP LOCKED` aynı satırın eşzamanlı yayınlanmasını önler.
 
-### RabbitMQ kapalıyken (B23)
-
-`publish` beklenmez ve hata fırlatmaz. RabbitMQ'ya ulaşılamıyorsa iş emri işlemi yine `200` döner,
-workforce-service loguna şu yazılır:
-
-```text
-ERROR [WorkOrderEventsPublisher] workOrderAssigned eventId=… correlationId=… workOrderId=7 yayınlanamadı, olay kayboldu (RabbitMQ'ya ulaşılamıyor): connect ECONNREFUSED 127.0.0.1:5672
-```
-
-RabbitMQ'ya bağlantı ilk olayda kurulur; servis RabbitMQ kapalıyken de açılır. RabbitMQ geri gelince
-sonraki olaylar kendiliğinden yayınlanır. Bağlantı asılı kalırsa `RABBITMQ_PUBLISH_TIMEOUT_MS` sonunda vazgeçilir.
-
-**Bedeli:** RabbitMQ kapalıyken yayınlanan olaylar **kaybolur**; o atamaların bildirimleri hiç oluşmaz ve
-kendiliğinden düzelmez. Kullanılabilirliği (iş emri her zaman atanabilir) tutarlılığa (her atamanın
-bildirimi olur) tercih ettik. Kaybı önlemenin yolu **transactional outbox**: olay iş emriyle aynı transaction
-içinde bir tabloya yazılır, ayrı bir işlem bu tabloyu RabbitMQ'ya taşır. Bu görevde uygulanmadı.
+Yayın denemesi `RABBITMQ_PUBLISH_TIMEOUT_MS` ile sınırlıdır. Başarısız olay en az 5 saniye sonra
+aynı `eventId` ile tekrar denenir. Broker onayından sonra satır silinir. Onay ile silme arasında
+süreç kapanırsa olay tekrar gönderilebilir ve notification-service ikinci teslimatı tekilleştirir.
+RabbitMQ kapalıyken yeni atamalar kaydedilmeye devam eder; bekleyen olaylar servis yeniden
+başlasa da PostgreSQL'de kalır.
 
 ### Tüketim: manuel ack ve tekrar gelen olay (P8)
 
@@ -685,7 +674,8 @@ pozitif tamsayı değilse `400`, notification-service kapalıysa `503`.
 4. notification-service'i başlatın: mesajlar işlenir, kuyruk boşalır, loglarda `created=<üye sayısı>` görünür.
    `GET /api/notifications?workforceUserId=<üye id>` bildirimi döner.
 5. `docker compose stop rabbitmq` ve yeni bir atama yapın: atama `200` döner, workforce-service logunda
-   `yayınlanamadı, olay kayboldu` hatası görünür. `docker compose start rabbitmq` ile geri açın.
+   outbox üzerinden tekrar deneneceği görünür. `docker compose start rabbitmq` ile geri açın ve aynı
+   atamanın bildiriminin oluştuğunu doğrulayın.
 
 ### Testler
 
@@ -700,7 +690,7 @@ cd api && npm test -- --runInBand src/notifications
 | Aynı olay iki kez işlense de bildirim bir kez oluşur | `notifications.integration.spec.ts` (art arda, eşzamanlı ve iki teslimat + ack) |
 | Bildirim yazılmadan mesaj silinmez | `notification-events.controller.spec.ts` |
 | Geri alınan işlem için olay yayınlanmaz | `work-orders-version.integration.spec.ts` (gerçek FK hatası → rollback), `work-orders.service.spec.ts` |
-| RabbitMQ kapalıyken atama çalışır | `work-order-events.publisher.spec.ts` |
+| Broker hatasından sonra aynı olay yeniden gönderilir | `work-orders-version.integration.spec.ts` (PostgreSQL ve sahte yayıncı) |
 | Correlation id olayla taşınır | `work-order-events.publisher.spec.ts`, `notification-events.controller.spec.ts` |
 
 PostgreSQL testi varsayılan olarak `127.0.0.1:5433/mini_wfm`'e bağlanır, kendi şemasını oluşturup siler;
@@ -717,8 +707,8 @@ farklı veritabanı için `NOTIFICATIONS_TEST_DATABASE_URL`.
 | Bu projede | api → workforce-service / notification-service (TCP) | workforce-service → RabbitMQ → notification-service |
 
 Bildirim için `send` kullansaydık iş emri ataması notification-service'in cevabını bekler, o servis kapalıyken
-atama da başarısız olurdu. `emit` ile atama bildirimden bağımsızdır; bedeli, bildirimin "hemen" değil
-"sonunda" oluşması (eventual consistency) ve yukarıda anlatılan B23 kaybıdır.
+atama da başarısız olurdu. Outbox ile atama tamamlanır ve bildirim arka plandaki yayıncının
+olayı RabbitMQ'ya iletmesiyle oluşur (eventual consistency).
 
 ## Geciken iş emirlerinin zamanlanmış kontrolü
 
@@ -732,7 +722,7 @@ iş emrinin ekibindeki aktif üyelere "İş emri gecikti" bildirimi yazar.
 - Her çalışma sonucu loglar (hiç kayıt yoksa da):
 
 ```text
-LOG [OverdueCheckJob] Geciken iş emri kontrolü: 1 iş emri bulundu, 1 olay yayınlandı correlationId=overdue-check-… duration=28ms
+LOG [OverdueCheckJob] Geciken iş emri kontrolü: 1 iş emri bulundu ve olayları outbox'a kaydedildi correlationId=overdue-check-… duration=28ms
 ```
 
 ### Bir iş emri için tek olay: `overdue_notified_at`
@@ -752,8 +742,8 @@ RETURNING …
 ```
 
 - Sahiplenilen kayıt sonraki çalışmalarda gelmez (`overdue_notified_at IS NULL` koşulu).
-- Olaylar sahiplenme commit edildikten **sonra** yayınlanır (B22). Olaydaki ekip ve aktif üye listesi aynı
-  transaction'da okunur.
+- Olaylar sahiplenme commit edildikten **sonra** yayınlanır. Olay, ekip ve aktif üye bilgisiyle birlikte sahiplenme
+  transaction'ında outbox tablosuna yazılır.
 - Sahiplenme `version` ve `updated_at` değerlerine dokunmaz. Bu bir sistem işaretidir; kullanıcının elindeki
   sürümü eskitip `409` almasına yol açmamalı. Bu yüzden TypeORM'un update builder'ı (version'ı artırır) yerine
   ham SQL kullanılır.
@@ -762,20 +752,15 @@ RETURNING …
 - Bir çalışmada en fazla 500 kayıt alınır, kalanlar sonraki çalışmaya kalır. Bir çalışma aralıktan uzun sürerse
   aynı kopyada sıradaki tetikleme atlanır (üst üste binmez).
 
-**Yayın başarısız olursa** (RabbitMQ kapalı): o kaydın sahiplenmesi geri alınır ve sonraki çalışmada yeniden
-denenir. İş emri isteklerinden farklı olarak burada olay kaybolmaz, çünkü işaret yayın başarısız olunca geri
-alınıyor. `eventId` iş emri ve `dueAt`'ten türetilir (UUID biçiminde SHA-256 özeti), yani yeniden denemede aynı
-kimlik gider. Yayın aslında ulaşmış ama zaman aşımına düşmüşse notification-service ikinci olayı tanır ve
-bildirimi tekrar yazmaz. `dueAt` değişince eventId de değişir, böylece yeni gecikme ayrı bir bildirim olur.
-
-Kalan risk: sahiplenme commit edildikten hemen sonra, yayından önce süreç çökerse o olay kaybolur (işaret dolu
-kalır). Bunu kapatmanın yolu yine transactional outbox.
+**Yayın başarısız olursa** olay outbox tablosunda kalır ve yeniden denenir. `eventId` iş emri ve
+`dueAt` üzerinden türetilir. Böylece aynı olay tekrar ulaşırsa notification-service ikinci bildirimi
+yazmaz. `dueAt` değişince yeni gecikme için ayrı bir olay kimliği üretilir.
 
 ### Nasıl denenir?
 
 1. `workforce-service/.env` içinde `OVERDUE_CHECK_CRON=* * * * *` yapın, servisleri başlatın.
 2. Bitiş tarihi 2–3 dakika sonra olan bir iş emri oluşturun ve aktif üyesi olan bir ekibe atayın.
-3. Süre dolduktan sonraki ilk çalışmada logda `1 iş emri bulundu, 1 olay yayınlandı` görünür; notification-service
+3. Süre dolduktan sonraki ilk çalışmada logda `1 iş emri bulundu ve olayları outbox'a kaydedildi` görünür; notification-service
    logunda `workOrderOverdue … created=<üye sayısı>`. `GET /api/notifications?workforceUserId=<üye id>` bildirimi döner.
 4. Sonraki çalışmalarda `0 iş emri bulundu` yazar; yeni bildirim oluşmaz.
 

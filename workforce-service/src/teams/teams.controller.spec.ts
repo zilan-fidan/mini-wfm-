@@ -4,6 +4,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { TeamsController } from './teams.controller';
 import { TeamsService } from './teams.service';
 import { Team } from './entities/team.entity';
+import { WorkOrdersService } from '../work-orders/work-orders.service';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
 
 const makeTeam = (overrides: Partial<Team> = {}): Team =>
@@ -45,6 +46,7 @@ const expectRpcError = async (
 
 describe('TeamsController', () => {
   let controller: TeamsController;
+  let workOrdersService: jest.Mocked<Pick<WorkOrdersService, 'hasOpenWorkOrdersForTeam'>>;
   let service: jest.Mocked<
     Pick<
       TeamsService,
@@ -77,9 +79,14 @@ describe('TeamsController', () => {
       removeMember: jest.fn(),
     };
 
+    workOrdersService = { hasOpenWorkOrdersForTeam: jest.fn() };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TeamsController],
-      providers: [{ provide: TeamsService, useValue: service }],
+      providers: [
+        { provide: TeamsService, useValue: service },
+        { provide: WorkOrdersService, useValue: workOrdersService },
+      ],
     }).compile();
 
     controller = module.get<TeamsController>(TeamsController);
@@ -208,13 +215,29 @@ describe('TeamsController', () => {
       expect(service.remove).not.toHaveBeenCalled();
     });
 
-    it('üyesi olmayan ekip silinir', async () => {
+    it('üyesi olmayan ancak açık iş emri bulunan ekip silinemez: 409', async () => {
+      service.findOne.mockResolvedValue(makeTeam());
+      service.countMembers.mockResolvedValue(0);
+      workOrdersService.hasOpenWorkOrdersForTeam.mockResolvedValue(true);
+
+      await expectRpcError(
+        controller.remove(1),
+        HttpStatus.CONFLICT,
+        'Açık iş emri bulunan ekip silinemez',
+      );
+      expect(workOrdersService.hasOpenWorkOrdersForTeam).toHaveBeenCalledWith(1);
+      expect(service.remove).not.toHaveBeenCalled();
+    });
+
+    it('üyesi ve açık iş emri olmayan ekip silinir', async () => {
       const team = makeTeam();
       service.findOne.mockResolvedValue(team);
       service.countMembers.mockResolvedValue(0);
+      workOrdersService.hasOpenWorkOrdersForTeam.mockResolvedValue(false);
 
       await controller.remove(1);
 
+      expect(workOrdersService.hasOpenWorkOrdersForTeam).toHaveBeenCalledWith(1);
       expect(service.remove).toHaveBeenCalledWith(team);
     });
   });

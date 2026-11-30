@@ -5,7 +5,7 @@ import { WorkOrdersService } from './work-orders.service';
 import { WorkOrder } from './entities/work-order.entity';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { WorkOrderStatusHistory } from './entities/work-order-status-history.entity';
-import { WorkOrderEventsPublisher } from '../events/work-order-events.publisher';
+import { WorkOrderOutbox } from '../events/work-order-outbox.service';
 
 
 describe('WorkOrdersService - Durum Geçişleri', () => {
@@ -39,7 +39,7 @@ describe('WorkOrdersService - Durum Geçişleri', () => {
     create: jest.fn(),
   };
 
-  const mockPublisher = { publish: jest.fn() };
+  const mockOutbox = { enqueue: jest.fn() };
 
 
   const mockDataSource = {
@@ -76,7 +76,7 @@ describe('WorkOrdersService - Durum Geçişleri', () => {
             provide: DataSource,
             useValue: mockDataSource,
           },
-          { provide: WorkOrderEventsPublisher, useValue: mockPublisher },
+          { provide: WorkOrderOutbox, useValue: mockOutbox },
         ],
       }).compile();
 
@@ -222,7 +222,7 @@ describe('WorkOrdersService - İzinli Durum Geçişleri', () => {
     save: jest.fn(),
   };
 
-  const mockPublisher = { publish: jest.fn() };
+  const mockOutbox = { enqueue: jest.fn() };
 
 
   const mockDataSource = {
@@ -283,7 +283,7 @@ describe('WorkOrdersService - İzinli Durum Geçişleri', () => {
           provide: DataSource,
           useValue: mockDataSource,
         },
-        { provide: WorkOrderEventsPublisher, useValue: mockPublisher },
+        { provide: WorkOrderOutbox, useValue: mockOutbox },
       ],
     }).compile();
 
@@ -421,26 +421,18 @@ describe('WorkOrdersService - İzinli Durum Geçişleri', () => {
       ).toHaveBeenCalledTimes(1);
     },
   );
-  it('olaylar transaction bittikten sonra yayınlanır; ASSIGNED için iki olay', async () => {
+  it('olaylar transaction içinde outbox’a kaydedilir; ASSIGNED için iki olay', async () => {
     const workOrder = { id: 1, code: 'IE-0001', title: 'Arıza', status: WorkOrderStatus.OPEN, teamId: null, version: 1 } as WorkOrder;
     mockQueryBuilder.getOne.mockResolvedValue(workOrder);
     mockManager.findOneByOrFail.mockImplementation(async () => ({
       ...workOrder, status: WorkOrderStatus.ASSIGNED, teamId: 3, version: 2,
       priority: 'HIGH', dueAt: new Date('2026-12-01T00:00:00Z'),
     }));
-    let transactionFinished = false;
-    mockDataSource.transaction.mockImplementation(async (callback) => {
-      const result = await callback(mockManager);
-      expect(mockPublisher.publish).not.toHaveBeenCalled();
-      transactionFinished = true;
-      return result;
-    });
-    mockPublisher.publish.mockImplementation(() => expect(transactionFinished).toBe(true));
-
     await service.changeWorkOrderStatus(1, WorkOrderStatus.ASSIGNED, 3, null, 10, 'PLANNER', 1);
 
-    expect(mockPublisher.publish).toHaveBeenCalledTimes(1);
-    const drafts = mockPublisher.publish.mock.calls[0][0];
+    expect(mockOutbox.enqueue).toHaveBeenCalledTimes(1);
+    expect(mockOutbox.enqueue.mock.calls[0][0]).toBe(mockManager);
+    const drafts = mockOutbox.enqueue.mock.calls[0][1].map(({ draft }) => draft);
     expect(drafts.map((d: { eventType: string }) => d.eventType)).toEqual(['workOrderStatusChanged', 'workOrderAssigned']);
     expect(drafts[1]).toMatchObject({
       workOrder: { id: 1, code: 'IE-0001', version: 2, priority: 'HIGH', dueAt: '2026-12-01T00:00:00.000Z' },
@@ -458,7 +450,7 @@ describe('WorkOrdersService - İzinli Durum Geçişleri', () => {
       service.changeWorkOrderStatus(1, WorkOrderStatus.ASSIGNED, 3, null, 10, 'PLANNER', 1),
     ).rejects.toThrow('history insert failed');
 
-    expect(mockPublisher.publish).not.toHaveBeenCalled();
+    expect(mockOutbox.enqueue).not.toHaveBeenCalled();
   });
 });
 

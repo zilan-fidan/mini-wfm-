@@ -1,10 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientProxy, RmqRecordBuilder } from '@nestjs/microservices';
-import { randomUUID } from 'node:crypto';
 import { lastValueFrom, timeout } from 'rxjs';
-import { CorrelationContextService } from '../common/correlation/correlation-context.service';
 import { EVENT_PUBLISH_TIMEOUT_MS, NOTIFICATION_EVENTS_CLIENT } from './events.constants';
-import type { WorkOrderEvent, WorkOrderEventDraft } from './work-order-events';
+import type { WorkOrderEvent } from './work-order-events';
 
 // amqp-connection-manager bağlantı hatasını Error yerine { err, url } nesnesi olarak verebilir
 export function describeError(error: unknown): string {
@@ -29,65 +27,31 @@ export function describeError(error: unknown): string {
   return String(error);
 }
 
-/**
- * İş emri olaylarını RabbitMQ'ya yayınlar.
- * B22: Yalnızca transaction commit edildikten sonra çağrılır. Geri alınan işlem için olay çıkmaz.
- * B23: RabbitMQ'ya ulaşılamaması iş emri işlemini bozmaz. `publish` hiçbir zaman hata fırlatmaz
- *      ve beklenmez; yayın arka planda denenir, başarısızlık loglanır. Bedeli: o sırada
- *      yayınlanamayan olay kaybolur (outbox yok), ilgili bildirimler oluşmaz.
- */
 @Injectable()
 export class WorkOrderEventsPublisher {
   private readonly logger = new Logger(WorkOrderEventsPublisher.name);
 
   constructor(
     @Inject(NOTIFICATION_EVENTS_CLIENT) private readonly client: ClientProxy,
-    private readonly correlationContext: CorrelationContextService,
     @Inject(EVENT_PUBLISH_TIMEOUT_MS) private readonly publishTimeoutMs: number,
   ) {}
 
-  // Fire-and-forget: çağıran beklemez, yanıt RabbitMQ'yu beklemeden döner
-  publish(drafts: WorkOrderEventDraft[]): void {
-    for (const draft of drafts) {
-      void this.publishOne(this.toEvent(draft));
-    }
-  }
-
-  /**
-   * Arka plan işleri için: yayının sonucunu bekler (true = broker onayladı).
-   * HTTP isteği beklemediği için burada beklemek B23'ü bozmaz; sonuca göre tekrar denenebilir.
-   * eventId verilirse o kullanılır: tekrar denemede aynı kimlik gider, tüketici ikinciyi yok sayar.
-   */
-  publishAndConfirm(draft: WorkOrderEventDraft, eventId?: string): Promise<boolean> {
-    return this.publishOne(this.toEvent(draft, eventId));
-  }
-
-  private toEvent(draft: WorkOrderEventDraft, eventId: string = randomUUID()): WorkOrderEvent {
-    return {
-      ...draft,
-      eventId,
-      eventVersion: 1,
-      correlationId: this.correlationContext.getCorrelationId() ?? null,
-    } as WorkOrderEvent;
-  }
-
-  // Hata fırlatmaz; sonuç loglanır ve test için boolean döner
   async publishOne(event: WorkOrderEvent): Promise<boolean> {
     const label =
       `${event.eventType} eventId=${event.eventId} ` +
       `correlationId=${event.correlationId ?? '-'} workOrderId=${event.workOrder.id}`;
 
     try {
-      const record = new RmqRecordBuilder(event)
-        .setOptions({
-          messageId: event.eventId,
-          // Kuyruk durable + mesaj persistent: broker yeniden başlasa da bekleyen olay kaybolmaz
-          persistent: true,
-          contentType: 'application/json',
-          timestamp: Date.parse(event.occurredAt),
-          ...(event.correlationId ? { correlationId: event.correlationId } : {}),
-        })
-        .build();
+      const options = {
+        messageId: event.eventId,
+        timeout: this.publishTimeoutMs,
+        // Kuyruk durable + mesaj persistent: broker yeniden başlasa da bekleyen olay kaybolmaz
+        persistent: true,
+        contentType: 'application/json',
+        timestamp: Date.parse(event.occurredAt),
+        ...(event.correlationId ? { correlationId: event.correlationId } : {}),
+      };
+      const record = new RmqRecordBuilder(event).setOptions(options).build();
 
       // Broker kapalıyken bağlantı denemesi ya da onay beklemesi uzarsa süre sınırı keser
       await lastValueFrom(
@@ -99,7 +63,7 @@ export class WorkOrderEventsPublisher {
       return true;
     } catch (error) {
       const reason = describeError(error);
-      this.logger.error(`${label} yayınlanamadı, olay kayboldu (RabbitMQ'ya ulaşılamıyor): ${reason}`);
+      this.logger.error(`${label} yayınlanamadı, outbox üzerinden tekrar denenecek: ${reason}`);
       return false;
     }
   }

@@ -54,6 +54,6 @@ export type WorkOrderEvent =
   | WorkOrderAssignedEvent
   | WorkOrderOverdueEvent;
 
-// Servis transaction içinde olayın içeriğini hazırlar; kimlik ve correlation id'yi yayıncı ekler
+// Servis transaction içinde olayın içeriğini hazırlar; kimlik ve correlation id'yi outbox kaydı ekler
 type Draft<T> = T extends unknown ? Omit<T, 'eventId' | 'eventVersion' | 'correlationId'> : never;
 export type WorkOrderEventDraft = Draft<WorkOrderEvent>;

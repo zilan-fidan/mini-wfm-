@@ -5,7 +5,7 @@ import { WorkOrder } from './entities/work-order.entity';
 import { WorkOrderPriority } from './enums/work-order-priority.enum';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { WorkOrdersService } from './work-orders.service';
-import { WorkOrderEventsPublisher } from '../events/work-order-events.publisher';
+import { WorkOrderOutbox } from '../events/work-order-outbox.service';
 import { Team } from '../teams/entities/team.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
 import { Account } from '../account/entities/account.entity';
@@ -42,7 +42,7 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
     service = new WorkOrdersService(
       db.getRepository(WorkOrder),
       db,
-      { publish: jest.fn() } as unknown as WorkOrderEventsPublisher,
+      { enqueue: jest.fn() } as unknown as WorkOrderOutbox,
     );
 
     teamA = await db.getRepository(Team).save({ name: 'Saha A' });

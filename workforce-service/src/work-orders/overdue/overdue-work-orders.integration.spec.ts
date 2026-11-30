@@ -9,7 +9,10 @@ import { Team } from '../../teams/entities/team.entity';
 import { WorkforceUser } from '../../workforce-users/entities/workforce-user.entity';
 import { Account } from '../../account/entities/account.entity';
 import { AccountRole } from '../../account/entities/account-role.enum';
+import { WorkOrderOutbox } from '../../events/work-order-outbox.service';
 import { WorkOrderEventsPublisher } from '../../events/work-order-events.publisher';
+import { OutboxEvent } from '../../events/outbox-event.entity';
+import { CorrelationContextService } from '../../common/correlation/correlation-context.service';
 import { WORK_ORDER_OVERDUE } from '../../events/work-order-events';
 import { OverdueWorkOrdersService, overdueEventId } from './overdue-work-orders.service';
 
@@ -44,7 +47,7 @@ describe('Geciken iş emri sahiplenme (PostgreSQL entegrasyon)', () => {
   const claimedIds = async (now = new Date()) => (await overdue.claimOverdue(now)).map((c) => c.workOrderId);
 
   beforeAll(async () => {
-    const entities = [WorkOrder, WorkOrderStatusHistory, Team, WorkforceUser, Account];
+    const entities = [WorkOrder, WorkOrderStatusHistory, Team, WorkforceUser, Account, OutboxEvent];
     const tables = getMetadataArgsStorage().tables.filter((t) => entities.includes(t.target as typeof WorkOrder));
     const originalSchemas = tables.map((t) => t.schema);
     tables.forEach((t) => { t.schema = schema; });
@@ -63,8 +66,9 @@ describe('Geciken iş emri sahiplenme (PostgreSQL entegrasyon)', () => {
     await db.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
     await db.synchronize();
 
-    overdue = new OverdueWorkOrdersService(db);
-    workOrders = new WorkOrdersService(db.getRepository(WorkOrder), db, { publish: jest.fn() } as unknown as WorkOrderEventsPublisher);
+    const outbox = new WorkOrderOutbox(db, new CorrelationContextService(), {} as WorkOrderEventsPublisher);
+    overdue = new OverdueWorkOrdersService(db, outbox);
+    workOrders = new WorkOrdersService(db.getRepository(WorkOrder), db, outbox);
 
     accountId = (await db.getRepository(Account).save({ username: 'planner', passwordHash: 'x', role: AccountRole.ADMIN })).id;
     teamId = (await db.getRepository(Team).save({ name: 'Gecikme Ekibi' })).id;
@@ -178,26 +182,15 @@ describe('Geciken iş emri sahiplenme (PostgreSQL entegrasyon)', () => {
     expect(await claimedIds()).toEqual([]);
   });
 
-  it('yayın başarısız olunca geri alınan kayıt sonraki çalışmada aynı eventId ile gelir', async () => {
+  it('gecikme işaretiyle birlikte aynı kimlikli olayı outbox’a kaydeder', async () => {
     const wo = await createWorkOrder(new Date(Date.now() - HOUR));
     const [claim] = await overdue.claimOverdue();
 
-    await overdue.releaseClaim(claim.workOrderId, claim.claimedAt);
-
-    const [retry] = await overdue.claimOverdue();
-    expect(retry.workOrderId).toBe(wo.id);
-    expect(retry.eventId).toBe(claim.eventId);
-  });
-
-  it('geri alma, başka bir çalışmanın daha yeni sahiplenmesine dokunmaz', async () => {
-    const wo = await createWorkOrder(new Date(Date.now() - HOUR));
-    const [stale] = await overdue.claimOverdue();
-    await overdue.releaseClaim(stale.workOrderId, stale.claimedAt);
-    const [fresh] = await overdue.claimOverdue(new Date(Date.now() + 1000));
-
-    // Eski çalışmanın geç kalan geri alması
-    await overdue.releaseClaim(stale.workOrderId, stale.claimedAt);
-
-    expect((await reload(wo.id)).overdueNotifiedAt?.getTime()).toBe(fresh.claimedAt.getTime());
+    expect((await reload(wo.id)).overdueNotifiedAt).toEqual(claim.claimedAt);
+    const entries = await db.getRepository(OutboxEvent).find();
+    expect(entries.filter(({ payload }) => payload.workOrder.id === wo.id)).toEqual([
+      expect.objectContaining({ payload: expect.objectContaining({ ...claim.draft, eventId: claim.eventId }) }),
+    ]);
+    expect(await claimedIds()).toEqual([]);
   });
 });
