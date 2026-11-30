@@ -38,6 +38,9 @@ export class Account {
   })
   isActive: boolean;
 
+  @Column({ name: 'session_version', type: 'int', default: 0, select: false })
+  sessionVersion: number;
+
   @CreateDateColumn({
     name: 'created_at',
     type: 'timestamptz',

@@ -24,10 +24,10 @@ export class AuthService {
   ) {}
 
   // 1. Kullanıcı bilgilerini doğrulama
-  async validateUser(dto: LoginDto): Promise<AuthUser> {
+  async validateUser(dto: LoginDto): Promise<AuthUser & { sessionVersion: number }> {
     try {
       const account = await firstValueFrom(
-        this.workforceClient.send<AuthUser>(
+        this.workforceClient.send<AuthUser & { sessionVersion: number }>(
           'validateCredentials',
           {
             username: dto.username,
@@ -40,6 +40,7 @@ export class AuthService {
         id: account.id,
         username: account.username,
         role: account.role,
+        sessionVersion: account.sessionVersion,
       };
     } catch (error: unknown) {
       // Kullanıcı adı, şifre veya pasif hesap hatası
@@ -61,13 +62,14 @@ export class AuthService {
   // 2. Giriş yapma ve JWT oluşturma
   async login(dto: LoginDto) {
     // Önce kullanıcı adı ve şifreyi doğrula
-    const user = await this.validateUser(dto);
+    const { sessionVersion, ...user } = await this.validateUser(dto);
 
     // JWT içine yalnızca gerekli bilgileri koy
     const payload = {
       id: user.id,
       username: user.username,
       role: user.role,
+      sessionVersion,
     };
 
     // Token süresini ortam değişkeninden al

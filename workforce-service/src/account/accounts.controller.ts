@@ -3,6 +3,14 @@ import {MessagePattern,Payload, RpcException,} from '@nestjs/microservices';
 import * as bcrypt from 'bcrypt';
 import { AccountsService } from './accounts.services';
 import { CreateAccountDto } from './dto/create-account.dto';
+import { UpdateAccountCommand } from './dto/update-account.dto';
+import type { Account } from './entities/account.entity';
+import { AccountRole } from './entities/account-role.enum';
+
+function toPublicAccount(account: Account) {
+  const { passwordHash: _hash, sessionVersion: _version, ...safeAccount } = account;
+  return safeAccount;
+}
 
 @Controller()
 export class AccountsController {
@@ -62,10 +70,7 @@ export class AccountsController {
         role,
       });
 
-      // Hash'i yanıttan çıkar
-      const { passwordHash: _hash, ...safeAccount } = account;
-
-      return safeAccount;
+      return toPublicAccount(account);
     } catch (error: unknown) {
       // Eşzamanlı kayıtlar için unique constraint kontrolü
       if (
@@ -87,7 +92,58 @@ export class AccountsController {
   // 2. HESAPLARI LİSTELEME
   @MessagePattern('findAllAccounts')
   async findAllAccounts() {
-    return this.accountsService.findAllAccounts();
+    return (await this.accountsService.findAllAccounts()).map(toPublicAccount);
+  }
+
+  @MessagePattern('updateAccount')
+  @UsePipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+    exceptionFactory: () => new RpcException({
+      statusCode: HttpStatus.BAD_REQUEST,
+      message: 'Geçersiz hesap güncellemesi',
+    }),
+  }))
+  async updateAccount(@Payload() { id, role, isActive, password, revokeSessions }: UpdateAccountCommand) {
+    const passwordHash = password === undefined ? undefined : await bcrypt.hash(password, 10);
+    const account = await this.accountsService.withAccountUpdate(async (accounts) => {
+      const current = await accounts.findAccount(id);
+      if (!current) {
+        throw new RpcException({ statusCode: HttpStatus.NOT_FOUND, message: 'Hesap bulunamadı' });
+      }
+
+      const nextRole = role ?? current.role;
+      const nextActive = isActive ?? current.isActive;
+      if (
+        current.isActive && current.role === AccountRole.ADMIN &&
+        (!nextActive || nextRole !== AccountRole.ADMIN) &&
+        await accounts.countAccounts({ role: AccountRole.ADMIN, isActive: true }) === 1
+      ) {
+        throw new RpcException({
+          statusCode: HttpStatus.CONFLICT,
+          message: 'Sistemde en az bir aktif yönetici kalmalıdır',
+        });
+      }
+
+      if (nextRole === current.role && nextActive === current.isActive && passwordHash === undefined && !revokeSessions) {
+        return current;
+      }
+
+      return accounts.updateAccountAndIncrementSessionVersion(id, {
+        role: nextRole,
+        isActive: nextActive,
+        ...(passwordHash !== undefined ? { passwordHash } : {}),
+      });
+    });
+
+    return toPublicAccount(account);
+  }
+
+  @MessagePattern('findSessionAccount')
+  findSessionAccount(@Payload() id: number) {
+    if (!Number.isSafeInteger(id) || id < 1) return null;
+    return this.accountsService.findSessionAccount(id);
   }
 
   // 3. KULLANICI BİLGİLERİNİ DOĞRULAMA

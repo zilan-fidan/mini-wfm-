@@ -258,6 +258,19 @@ Her personel **en fazla bir** ekipte olabilir; bir ekibin birden çok personeli 
 
 Tüm hata cevapları `{ "statusCode": number, "message": string, "details"?: unknown }` biçimindedir ve arayüzde mesaj olarak gösterilir.
 
+### Hesap yönetimi
+
+Yöneticiler **Hesaplar** ekranından rolü ve aktifliği değiştirebilir, yeni parola belirleyebilir
+ve açık oturumları kapatabilir. `PATCH /api/accounts/:id` isteğine bu alanlardan biri veya birkaçı
+gönderilebilir (`role`, `isActive`, `password`, `revokeSessions`). Parola sıfırlamada en az 8 karakter
+ve en fazla 72 UTF-8 bayt kabul edilir. Son aktif yöneticiyi pasifleştirme veya başka bir role geçirme
+isteği `409` döner.
+
+Hesap değişikliği veya açık oturumları kapatma işlemi oturum sürümünü artırır. API, korumalı
+isteklerde JWT sürümünü güncel hesap kaydıyla karşılaştırır. Eski token bir sonraki istekte `401` alır.
+Migration öncesinde oluşturulan tokenlar, sürümü henüz değişmemiş aktif hesaplarda geçerlilik süresi
+boyunca kullanılabilir.
+
 ## Uçtan uca deneme
 
 Arayüzden şu senaryo ile bütün akış denenebilir:

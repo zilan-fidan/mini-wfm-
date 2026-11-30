@@ -14,3 +14,8 @@ export type CreateAccountPayload = {
   password: string;
   role: Role;
 };
+
+export type UpdateAccountPayload = Partial<Pick<Account, 'role' | 'isActive'>> & {
+  password?: string;
+  revokeSessions?: boolean;
+};
