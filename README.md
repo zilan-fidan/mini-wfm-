@@ -207,6 +207,10 @@ Yeni bir ayar eklerken üç yeri birlikte güncelleyin: şema (`env.validation.t
 
 ## Testler
 
+GitHub Actions her pull request'te ve `main` dalına yapılan push'larda dört uygulamayı
+ayrı ayrı derler. Web lint kontrolü, API testleri ve PostgreSQL kullanan servis testleri
+de çalışır. Workforce testlerinden önce boş test veritabanına migration'lar uygulanır.
+
 | Uygulama | Komut | Ne test ediliyor |
 |---|---|---|
 | `workforce-service` | `pnpm test` | Ekip ve personel iş kuralları (404/409 durumları, ekip–personel ilişkisi, cevap biçimi) |
