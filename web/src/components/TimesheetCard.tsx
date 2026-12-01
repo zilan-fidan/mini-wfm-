@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Card, DatePicker, Flex, Statistic, Table, Tabs, Tooltip } from 'antd';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
-import { getTimesheet } from '../api/reports.api';
+import { getTimesheet, getTimesheetCalendar } from '../api/reports.api';
 import type { Timesheet } from '../types/report';
 import { formatHours } from '../utils/date';
 import './TimesheetCard.css';
@@ -17,12 +17,21 @@ const KPIS: { key: keyof Timesheet['totals']; title: string; hint: string }[] = 
 
 // Personelin aylık puantajı: özet + gün gün mini çubuklar + haftalık tablo
 export default function TimesheetCard({ workforceUserId }: { workforceUserId: number }) {
-  const [month, setMonth] = useState(() => dayjs().startOf('month'));
-  const monthKey = month.format('YYYY-MM');
+  const [selectedMonth, setSelectedMonth] = useState<Dayjs | null>(null);
+  const calendar = useQuery({ queryKey: ['timesheet-calendar'], queryFn: getTimesheetCalendar });
+  const years = calendar.data?.years ?? [];
+  const currentMonth = dayjs().startOf('month');
+  const latestYear = years.at(-1);
+  const defaultMonth = years.includes(currentMonth.year())
+    ? currentMonth
+    : latestYear === undefined ? null : currentMonth.year(latestYear);
+  const month = selectedMonth && years.includes(selectedMonth.year()) ? selectedMonth : defaultMonth;
+  const monthKey = month?.format('YYYY-MM') ?? '';
 
   const { data, isFetching, isError } = useQuery({
     queryKey: ['timesheet', workforceUserId, monthKey],
     queryFn: () => getTimesheet(workforceUserId, monthKey),
+    enabled: monthKey !== '',
   });
 
   const maxDay = Math.max(1, ...(data?.days.map((d) => d.totalHours) ?? [0]));
@@ -31,7 +40,7 @@ export default function TimesheetCard({ workforceUserId }: { workforceUserId: nu
     <Card
       className="page-card"
       title="Aylık Puantaj"
-      loading={isFetching && !data}
+      loading={calendar.isPending || (isFetching && !data)}
       extra={
         <DatePicker
           picker="month"
@@ -40,13 +49,23 @@ export default function TimesheetCard({ workforceUserId }: { workforceUserId: nu
           // antd kendi dayjs kopyasıyla biçimlendirir; Türkçe ay adı için biçimi biz veriyoruz
           format={(v) => dayjs(v.toDate()).format('MMMM YYYY')}
           style={{ width: 170 }}
-          onChange={(v) => v && setMonth(v.startOf('month'))}
-          // Resmî tatil takvimi yalnızca 2026–2027 için tanımlı
-          disabledDate={(d) => d.year() < 2026 || d.year() > 2027}
+          onChange={(v) => v && setSelectedMonth(v.startOf('month'))}
+          disabled={!month}
+          minDate={years[0] === undefined ? undefined : currentMonth.year(years[0]).startOf('year')}
+          maxDate={latestYear === undefined ? undefined : currentMonth.year(latestYear).endOf('year')}
+          disabledDate={(date, info) => {
+            if (info.type === 'decade') {
+              const decade = Math.floor(date.year() / 10);
+              return !years.some((year) => Math.floor(year / 10) === decade);
+            }
+            return !years.includes(date.year());
+          }}
         />
       }
     >
-      {isError || !data ? (
+      {calendar.isError ? (
+        <div style={{ color: '#8a92a6' }}>Resmî tatil takvimi yüklenemedi.</div>
+      ) : isError || !data ? (
         <div style={{ color: '#8a92a6' }}>Puantaj yüklenemedi.</div>
       ) : (
         <>

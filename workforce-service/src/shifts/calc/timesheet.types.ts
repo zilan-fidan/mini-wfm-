@@ -2,10 +2,11 @@
 // temel takvim yardımcıları. Kategori belirleme mantığı burada DEĞİL, her algoritmanın kendi dosyasındadır.
 import { MS_PER_MINUTE } from '../../common/calc/interval';
 import { DEFAULT_WORK_RULE_OPTIONS, MS_PER_DAY, ShiftInterval, localWeekStart } from './work-rules';
-import { HOLIDAY_CALENDAR_YEARS } from './holidays';
+import type { PublicHoliday } from './holidays';
 
 export type TimesheetOptions = {
   utcOffsetMinutes: number;       // Yerel saatin UTC'ye farkı (Türkiye: +180)
+  holidays?: readonly PublicHoliday[];
   weeklyOvertimeMinutes: number;  // Haftalık bu süreyi AŞAN çalışma fazla mesaidir (45 saat)
 };
 
@@ -68,11 +69,6 @@ const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 export function isValidMonth(month: unknown): month is string {
   return typeof month === 'string' && MONTH_PATTERN.test(month);
-}
-
-// Tatil takvimi tanımlı olan aylar (ör. 2026-01 … 2027-12).
-export function isSupportedMonth(month: string): boolean {
-  return isValidMonth(month) && HOLIDAY_CALENDAR_YEARS.includes(Number(month.slice(0, 4)));
 }
 
 // UTC anının yerel takvim günü: YYYY-MM-DD

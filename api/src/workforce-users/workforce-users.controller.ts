@@ -91,6 +91,13 @@ export class WorkforceUsersController {
     return this.client.send('findOneWorkforceUser', id);
   }
 
+  @Roles(Role.ADMIN, Role.PLANNER, Role.VIEWER)
+  @Get('timesheet/calendar')
+  @ApiOperation({ summary: 'Resmî tatil takvimi tanımlı puantaj yıllarını listeler' })
+  getTimesheetCalendar() {
+    return this.client.send('getTimesheetCalendar', {});
+  }
+
   // 3b. AYLIK PUANTAJ - TÜM ROLLER
   @Roles(Role.ADMIN, Role.PLANNER, Role.VIEWER)
   @Get(':id/timesheet')
@@ -105,7 +112,7 @@ export class WorkforceUsersController {
   })
   @ApiParam({ name: 'id', type: Number, example: 1 })
   @ApiOkResponse({ description: 'Aylık puantaj' })
-  @ApiBadRequestResponse({ description: 'Geçersiz id veya ay (YYYY-MM, 2026–2027)' })
+  @ApiBadRequestResponse({ description: 'Geçersiz id, ay biçimi veya tatil takvimi eksik' })
   @ApiNotFoundResponse({ description: 'Personel bulunamadı' })
   getTimesheet(
     @Param('id', ParseIntPipe) id: number,

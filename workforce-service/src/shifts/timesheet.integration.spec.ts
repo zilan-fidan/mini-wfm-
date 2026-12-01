@@ -1,3 +1,4 @@
+import { loadHolidayCalendar } from './calc/holiday-calendar';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { Shift } from './entities/shift.entity';
@@ -39,7 +40,7 @@ describe('Aylık puantaj (PostgreSQL entegrasyon)', () => {
     await db.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
     await db.synchronize();
     shifts = new ShiftsService(db.getRepository(Shift));
-    timesheet = new TimesheetController(new TimesheetService(db.getRepository(Shift), db.getRepository(WorkforceUser)));
+    timesheet = new TimesheetController(new TimesheetService(db.getRepository(Shift), db.getRepository(WorkforceUser)), loadHolidayCalendar());
 
     const people = db.getRepository(WorkforceUser);
     octoberPerson = await people.save({ firstname: 'Ekim', lastname: 'Örnek', registrationNumber: 'TS001' });

@@ -3,7 +3,7 @@ import { IsString, Matches } from 'class-validator';
 
 export class TimesheetQueryDto {
   @ApiProperty({
-    description: 'Puantaj ayı (YYYY-MM). Resmî tatil takvimi 2026 ve 2027 için tanımlıdır.',
+    description: 'Puantaj ayı (YYYY-MM). Seçilen yıl için resmî tatil takvimi tanımlı olmalıdır.',
     example: '2026-11',
   })
   @IsString()

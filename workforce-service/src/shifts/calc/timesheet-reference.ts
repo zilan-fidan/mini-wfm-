@@ -7,18 +7,18 @@
 // sözlükten bakılır, hafta pazartesinin tarih metniyle anahtarlanır.
 import { MS_PER_MINUTE } from '../../common/calc/interval';
 import { ShiftInterval, sortByStart } from './work-rules';
-import { HALF_DAY_HOLIDAY_START_HOUR, PublicHoliday, TURKEY_PUBLIC_HOLIDAYS } from './holidays';
+import { HALF_DAY_HOLIDAY_START_HOUR, TURKEY_PUBLIC_HOLIDAYS } from './holidays';
 import { DEFAULT_TIMESHEET_OPTIONS, TimesheetCalculator,TimesheetMonth, TimesheetOptions, createEmptyTimesheet,resolveTimesheetPeriod,} from './timesheet.types';
 
 const NIGHT_FROM_HOUR = 20; // 20.00 dahil
 const NIGHT_UNTIL_HOUR = 6; // 06.00 hariç
-const holidayByDate = new Map<string, PublicHoliday>(TURKEY_PUBLIC_HOLIDAYS.map((holiday) => [holiday.date, holiday]));
 
 export const calculateTimesheetMinuteByMinute: TimesheetCalculator = (
   shifts: readonly ShiftInterval[],
   month: string,
   options: TimesheetOptions = DEFAULT_TIMESHEET_OPTIONS,
 ): TimesheetMonth => {
+  const holidayByDate = new Map((options.holidays ?? TURKEY_PUBLIC_HOLIDAYS).map((holiday) => [holiday.date, holiday]));
   const period = resolveTimesheetPeriod(month, options);
   const result = createEmptyTimesheet(period, options);
   const dayRows = new Map(result.days.map((row) => [row.date, row]));

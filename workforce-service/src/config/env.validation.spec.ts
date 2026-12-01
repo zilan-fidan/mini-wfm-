@@ -21,6 +21,30 @@ describe('workforce-service validateEnv', () => {
     expect(env.OVERDUE_CHECK_CRON).toBe('*/15 * * * *');
   });
 
+  it('varsayılan yılları korur ve yapılandırmadan yeni bir yıl ekler', () => {
+    expect(validateEnv(validEnv).TIMESHEET_HOLIDAYS_JSON.years).toEqual([2026, 2027]);
+
+    const holiday = { date: '2028-01-01', name: 'Test tatili', halfDay: true };
+    const env = validateEnv({
+      ...validEnv,
+      TIMESHEET_HOLIDAYS_JSON: JSON.stringify({ 2028: [holiday] }),
+    });
+    expect(env.TIMESHEET_HOLIDAYS_JSON.years).toEqual([2026, 2027, 2028]);
+    expect(env.TIMESHEET_HOLIDAYS_JSON.holidays).toContainEqual(holiday);
+  });
+
+  it.each([
+    '{',
+    '[]',
+    '{"2028":[]}',
+    '{"2028":[{"date":"2028-02-30","name":"Test","halfDay":false}]}',
+    '{"2028":[{"date":"2027-01-01","name":"Test","halfDay":false}]}',
+    '{"2028":[{"date":"2028-01-01","name":"Test","halfDay":"false"}]}',
+    '{"2028":[{"date":"2028-01-01","name":"Bir","halfDay":false},{"date":"2028-01-01","name":"İki","halfDay":true}]}',
+  ])('geçersiz tatil takvimi açılışta reddedilir (%s)', (value) => {
+    expect(() => validateEnv({ ...validEnv, TIMESHEET_HOLIDAYS_JSON: value })).toThrow('TIMESHEET_HOLIDAYS_JSON');
+  });
+
   it('OVERDUE_CHECK_CRON geliştirmede her dakikaya düşürülebilir', () => {
     expect(validateEnv({ ...validEnv, OVERDUE_CHECK_CRON: '* * * * *' }).OVERDUE_CHECK_CRON).toBe('* * * * *');
   });

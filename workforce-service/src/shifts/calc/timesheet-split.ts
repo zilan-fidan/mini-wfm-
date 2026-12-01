@@ -9,7 +9,7 @@
 // çevrilir, gün/hafta indeksleri milisaniye aritmetiğiyle bulunur.
 import { MS_PER_MINUTE } from '../../common/calc/interval';
 import { MS_PER_DAY, MS_PER_HOUR, ShiftInterval } from './work-rules';
-import { HALF_DAY_HOLIDAY_START_HOUR, TURKEY_PUBLIC_HOLIDAYS } from './holidays';
+import { HALF_DAY_HOLIDAY_START_HOUR, TURKEY_PUBLIC_HOLIDAYS, type PublicHoliday } from './holidays';
 import {
   DEFAULT_TIMESHEET_OPTIONS,
   MS_PER_WEEK,
@@ -28,8 +28,8 @@ type Span = { start: number; end: number };
 const mod = (value: number, divisor: number) => ((value % divisor) + divisor) % divisor;
 
 // Tatil tarihlerini UTC [başlangıç, bitiş) aralıklarına çevirir; yarım gün 13.00'te başlar.
-function holidaySpans(offsetMs: number): Span[] {
-  return TURKEY_PUBLIC_HOLIDAYS.map((holiday) => {
+function holidaySpans(holidays: readonly PublicHoliday[], offsetMs: number): Span[] {
+  return holidays.map((holiday) => {
     const dayStart = Date.parse(`${holiday.date}T00:00:00Z`) - offsetMs;
     return {
       start: dayStart + (holiday.halfDay ? HALF_DAY_HOLIDAY_START_HOUR * MS_PER_HOUR : 0),
@@ -64,7 +64,7 @@ export const calculateTimesheetBySplitting: TimesheetCalculator = (
   const period = resolveTimesheetPeriod(month, options);
   const result = createEmptyTimesheet(period, options);
   const offsetMs = options.utcOffsetMinutes * MS_PER_MINUTE;
-  const holidays = holidaySpans(offsetMs).filter((span) => span.end > period.weeksStart && span.start < period.weeksEnd);
+  const holidays = holidaySpans(options.holidays ?? TURKEY_PUBLIC_HOLIDAYS, offsetMs).filter((span) => span.end > period.weeksStart && span.start < period.weeksEnd);
   const dailyCuts = [0, NIGHT_END_HOUR, NIGHT_START_HOUR].map((hour) => hour * MS_PER_HOUR);
   const weeklyWorked = result.weeks.map(() => 0); // hafta indeksi → zaman sırasıyla biriken dakika
   const limit = options.weeklyOvertimeMinutes;

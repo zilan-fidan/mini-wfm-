@@ -12,3 +12,8 @@ export async function getTimesheet(workforceUserId: number | string, month: stri
   });
   return data;
 }
+
+export async function getTimesheetCalendar(): Promise<{ years: number[] }> {
+  const { data } = await http.get<{ years: number[] }>('/workforce-users/timesheet/calendar');
+  return data;
+}

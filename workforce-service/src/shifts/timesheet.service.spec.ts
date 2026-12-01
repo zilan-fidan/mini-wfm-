@@ -1,3 +1,4 @@
+import { loadHolidayCalendar } from './calc/holiday-calendar';
 import { Repository } from 'typeorm';
 import { Shift } from './entities/shift.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
@@ -35,7 +36,7 @@ describe('TimesheetController', () => {
 
   beforeEach(() => {
     service = { workforceUserExists: jest.fn().mockResolvedValue(true), findShiftsInRange: jest.fn().mockResolvedValue([]) };
-    controller = new TimesheetController(service as unknown as TimesheetService);
+    controller = new TimesheetController(service as unknown as TimesheetService, loadHolidayCalendar());
   });
 
   it.each([
@@ -49,6 +50,23 @@ describe('TimesheetController', () => {
   ])('geçersiz istek 400: %j', async (payload) => {
     await expect(controller.getTimesheet(payload)).rejects.toMatchObject({ error: { statusCode: 400 } });
     expect(service.workforceUserExists).not.toHaveBeenCalled();
+  });
+
+  it('yapılandırılan yılı listeler ve yarım günlük tatili saat 13.00’ten itibaren hesaplar', async () => {
+    const calendar = loadHolidayCalendar(JSON.stringify({
+      2028: [{ date: '2028-01-03', name: 'Test tatili', halfDay: true }],
+    }));
+    controller = new TimesheetController(service as unknown as TimesheetService, calendar);
+    service.findShiftsInRange.mockResolvedValue([{
+      startAt: new Date('2028-01-03T12:00:00+03:00'),
+      endAt: new Date('2028-01-03T15:00:00+03:00'),
+    }]);
+
+    expect(controller.getCalendar()).toEqual({ years: [2026, 2027, 2028] });
+    const result = await controller.getTimesheet({ workforceUserId: 7, month: '2028-01' });
+    expect(result.totals).toMatchObject({ totalHours: 3, holidayHours: 2 });
+    await expect(controller.getTimesheet({ workforceUserId: 7, month: '2029-01' }))
+      .rejects.toMatchObject({ error: { statusCode: 400, message: expect.stringContaining('2026, 2027, 2028') } });
   });
 
   it('personel yoksa 404, vardiya sorgulanmaz', async () => {

@@ -23,9 +23,6 @@ export type PublicHoliday = {
 // Yarım gün tatillerin başladığı yerel saat.
 export const HALF_DAY_HOLIDAY_START_HOUR = 13;
 
-// Tatil takviminin tanımlı olduğu yıllar; puantaj yalnızca bu yılların ayları için hesaplanır.
-export const HOLIDAY_CALENDAR_YEARS: readonly number[] = [2026, 2027];
-
 // Aynı güne düşen iki tatil (ör. 19 Mayıs 2027) tek kayıtta birleştirilir: her tarih bir kez geçer.
 export const TURKEY_PUBLIC_HOLIDAYS: readonly PublicHoliday[] = [
   // ---------- 2026 ----------

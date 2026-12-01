@@ -520,8 +520,14 @@ Durum geçmişi sonuçlarında işlemi yapan hesabın kullanıcı adı ile işle
 
 `GET /api/workforce-users/:id/timesheet?month=2026-11` (ADMIN, PLANNER, VIEWER)
 
-`id` pozitif tamsayı, `month` `YYYY-MM` olmalıdır; resmî tatil takvimi yalnızca 2026 ve 2027 için
-tanımlı olduğundan diğer yıllar 400 döner. Personel yoksa 404.
+`id` pozitif tamsayı, `month` `YYYY-MM` olmalıdır. Takvimi tanımsız yıllar `400`, bulunamayan personel `404` döner.
+`GET /api/workforce-users/timesheet/calendar` aynı roller için desteklenen yılları döndürür. Arayüz ay seçicisini bu listeye göre sınırlar.
+
+Varsayılan takvim 2026 ve 2027'yi kapsar. Yeni yıl eklemek veya bir yılı güncellemek için
+`workforce-service/.env` dosyasındaki `TIMESHEET_HOLIDAYS_JSON` değişkenine yıl bazında tam tatil listesi
+verin ve workforce servisini yeniden başlatın. Yapılandırılan yılın listesi varsa varsayılan listeyi
+o yıl için tamamen değiştirir. Her kayıt `date` (YYYY-MM-DD), `name` ve `halfDay` (boolean) alanlarını
+içerir. Aynı tarih bir yılda bir kez yazılabilir. Geçersiz yapılandırma açılışta reddedilir.
 
 ### Hesaplama kuralları
 
@@ -531,7 +537,7 @@ Bütün aralıklar `[startAt, endAt)`; yerel saat UTC+180 dakika (`DEFAULT_WORK_
 |---|---|
 | Toplam | Vardiyaların istenen ay içinde kalan süresi |
 | Gece | Yerel 20.00–06.00 |
-| Resmî tatil | `shifts/calc/holidays.ts`; yarım gün tatiller 13.00'te başlar |
+| Resmî tatil | Seçili yılın tatil takvimi kullanılır. Yarım gün tatiller 13.00'te başlar. |
 | Hafta sonu | Cumartesi–pazar; tatile denk gelen süre yalnızca tatil sayılır |
 | Fazla mesai | Pazartesi 00.00'da başlayan haftada zaman sırasıyla biriken çalışmanın 45 saati aşan kısmı |
 

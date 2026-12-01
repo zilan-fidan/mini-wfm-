@@ -15,6 +15,11 @@ describe('Personel aylık puantaj API', () => {
   };
   beforeEach(() => send.mockClear());
 
+  it('takvim yıllarını workforce servisinden ister', () => {
+    controller.getTimesheetCalendar();
+    expect(send).toHaveBeenCalledWith('getTimesheetCalendar', {});
+  });
+
   it('personel ID ve ayı servise iletir', async () => {
     await run('5', { month: '2026-11' });
     expect(send).toHaveBeenCalledWith('getWorkforceUserTimesheet', { workforceUserId: 5, month: '2026-11' });

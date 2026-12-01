@@ -1,5 +1,6 @@
 import * as Joi from 'joi';
 import { CronTime } from 'cron';
+import { loadHolidayCalendar, type HolidayCalendar } from '../shifts/calc/holiday-calendar';
 
 // Doğrulanmış ayarların tipi: ConfigService<WorkforceEnv, true> ile tipli okunur
 export type WorkforceEnv = {
@@ -14,6 +15,7 @@ export type WorkforceEnv = {
   RABBITMQ_QUEUE: string;
   RABBITMQ_PUBLISH_TIMEOUT_MS: number;
   OVERDUE_CHECK_CRON: string;
+  TIMESHEET_HOLIDAYS_JSON: HolidayCalendar;
 };
 
 export const envValidationSchema = Joi.object<WorkforceEnv>({
@@ -54,6 +56,18 @@ export const envValidationSchema = Joi.object<WorkforceEnv>({
         });
       }
     }),
+  TIMESHEET_HOLIDAYS_JSON: Joi.string()
+    .trim()
+    .custom((value: string, helpers) => {
+      try {
+        return loadHolidayCalendar(value);
+      } catch (error) {
+        return helpers.message({
+          custom: `"TIMESHEET_HOLIDAYS_JSON" geçersiz: ${(error as Error).message}`,
+        });
+      }
+    })
+    .default(() => loadHolidayCalendar()),
 });
 
 export function validateEnv(config: Record<string, unknown>): WorkforceEnv {

@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { WorkforceEnv } from '../config/env.validation';
+import { TIMESHEET_HOLIDAY_CALENDAR } from './calc/holiday-calendar';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { Shift } from './entities/shift.entity';
@@ -18,7 +21,17 @@ import { CorrelationModule } from '../common/correlation/correlation.module';
     CorrelationModule,
   ],
   controllers: [ShiftsController, TimesheetController, RotationPlanController],
-  providers: [ShiftsService, TimesheetService, RotationPlanService],
+  providers: [
+    ShiftsService,
+    TimesheetService,
+    RotationPlanService,
+    {
+      provide: TIMESHEET_HOLIDAY_CALENDAR,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<WorkforceEnv, true>) =>
+        config.get('TIMESHEET_HOLIDAYS_JSON', { infer: true }),
+    },
+  ],
   exports: [ShiftsService],
 })
 export class ShiftsModule {}

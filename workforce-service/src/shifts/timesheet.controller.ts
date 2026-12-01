@@ -1,9 +1,10 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Inject } from '@nestjs/common';
 import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
 import { TimesheetService } from './timesheet.service';
 import { TimesheetResponse, toTimesheetResponse } from './timesheet.response';
 import { calculateTimesheetBySplitting } from './calc/timesheet-split';
-import { DEFAULT_TIMESHEET_OPTIONS, isSupportedMonth, isValidMonth, resolveTimesheetPeriod } from './calc/timesheet.types';
+import { TIMESHEET_HOLIDAY_CALENDAR, type HolidayCalendar } from './calc/holiday-calendar';
+import { DEFAULT_TIMESHEET_OPTIONS, isValidMonth, resolveTimesheetPeriod } from './calc/timesheet.types';
 
 export type TimesheetQuery = {
   workforceUserId: number;
@@ -12,7 +13,15 @@ export type TimesheetQuery = {
 
 @Controller()
 export class TimesheetController {
-  constructor(private readonly timesheetService: TimesheetService) {}
+  constructor(
+    private readonly timesheetService: TimesheetService,
+    @Inject(TIMESHEET_HOLIDAY_CALENDAR) private readonly calendar: HolidayCalendar,
+  ) {}
+
+  @MessagePattern('getTimesheetCalendar')
+  getCalendar() {
+    return { years: this.calendar.years };
+  }
 
   // Personelin aylık puantajı (aralık bölme algoritması).
   @MessagePattern('getWorkforceUserTimesheet')
@@ -26,8 +35,8 @@ export class TimesheetController {
     if (!isValidMonth(month)) {
       throw new RpcException({ statusCode: 400, message: 'Ay YYYY-MM biçiminde olmalıdır' });
     }
-    if (!isSupportedMonth(month)) {
-      throw new RpcException({ statusCode: 400, message: 'Bu ay için resmî tatil takvimi tanımlı değil (desteklenen yıllar: 2026–2027)' });
+    if (!this.calendar.years.includes(Number(month.slice(0, 4)))) {
+      throw new RpcException({ statusCode: 400, message: `Bu ay için resmî tatil takvimi tanımlı değil (desteklenen yıllar: ${this.calendar.years.join(', ')})` });
     }
 
     // Personel var mı?
@@ -36,8 +45,9 @@ export class TimesheetController {
     }
 
     // Ayı kapsayan tam haftalarla kesişen vardiyalar okunur ve hesaplanır.
-    const period = resolveTimesheetPeriod(month, DEFAULT_TIMESHEET_OPTIONS);
+    const options = { ...DEFAULT_TIMESHEET_OPTIONS, holidays: this.calendar.holidays };
+    const period = resolveTimesheetPeriod(month, options);
     const shifts = await this.timesheetService.findShiftsInRange(workforceUserId, new Date(period.weeksStart), new Date(period.weeksEnd));
-    return toTimesheetResponse(workforceUserId, calculateTimesheetBySplitting(shifts, month, DEFAULT_TIMESHEET_OPTIONS));
+    return toTimesheetResponse(workforceUserId, calculateTimesheetBySplitting(shifts, month, options));
   }
 }
