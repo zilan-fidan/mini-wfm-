@@ -1,5 +1,6 @@
+import { DownloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { Card, Col, DatePicker, Flex, Row, Statistic, Table, Tooltip, Typography } from 'antd';
+import { Button, Card, Col, DatePicker, Flex, Row, Statistic, Table, Tooltip, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
@@ -8,6 +9,7 @@ import { getTeamSummary } from '../api/reports.api';
 import PageHeader from '../components/PageHeader';
 import type { TeamSummaryRow } from '../types/report';
 import type { WorkOrderStatus } from '../types/work-order';
+import { downloadCsv } from '../utils/csv';
 import { formatHours, toIso } from '../utils/date';
 import { STATUS_LABELS } from '../utils/work-order';
 import './ReportsPage.css';
@@ -38,7 +40,7 @@ export default function ReportsPage() {
   const from = toIso(range[0].startOf('day'));
   const to = toIso(range[1].add(1, 'day').startOf('day'));
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError } = useQuery({
     queryKey: ['reports', 'team-summary', from, to],
     queryFn: () => getTeamSummary(from, to),
   });
@@ -47,6 +49,20 @@ export default function ReportsPage() {
   const sum = (pick: (t: TeamSummaryRow) => number) => teams.reduce((acc, t) => acc + pick(t), 0);
   const maxHours = Math.max(0, ...teams.map((t) => t.shiftHours));
   const activeWork = sum((t) => t.workOrders.OPEN + t.workOrders.ASSIGNED + t.workOrders.IN_PROGRESS);
+
+  function exportTeamSummary() {
+    const [start, end] = range.map((date) => date.format('YYYY-MM-DD'));
+    downloadCsv(`ekip-ozet-raporu_${start}_${end}.csv`, [
+      ['Ekip', 'Aktif üye', ...STATUSES.map((status) => STATUS_LABELS[status]), 'Geciken', 'Vardiya saati'],
+      ...teams.map((team) => [
+        team.teamName.trim(),
+        team.activeMemberCount,
+        ...STATUSES.map((status) => team.workOrders[status]),
+        team.workOrders.overdue,
+        team.shiftHours,
+      ]),
+    ]);
+  }
 
   const columns: ColumnsType<TeamSummaryRow> = [
     {
@@ -149,10 +165,13 @@ export default function ReportsPage() {
       </Row>
 
       <Card className="page-card">
-        <Flex justify="space-between" style={{ marginBottom: 12 }}>
+        <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>
           <Typography.Text type="secondary">
             {range[0].format('DD.MM.YYYY')} – {range[1].format('DD.MM.YYYY')}
           </Typography.Text>
+          <Button icon={<DownloadOutlined />} disabled={isFetching || isError || teams.length === 0} onClick={exportTeamSummary}>
+            CSV indir
+          </Button>
         </Flex>
         <Table<TeamSummaryRow>
           rowKey="teamId"
