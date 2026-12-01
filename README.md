@@ -275,6 +275,10 @@ isteklerde JWT sürümünü güncel hesap kaydıyla karşılaştırır. Eski tok
 Migration öncesinde oluşturulan tokenlar, sürümü henüz değişmemiş aktif hesaplarda geçerlilik süresi
 boyunca kullanılabilir.
 
+## Demo verisi
+
+Yerel ortamda ekranları örnek kayıtlarla denemek için [demo veri setini ve senaryo rehberini](mocks/README.md) kullanın.
+
 ## Uçtan uca deneme
 
 Arayüzden şu senaryo ile bütün akış denenebilir:
