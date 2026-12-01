@@ -46,14 +46,14 @@ function LocationClicks({
 type Props = {
   points: LatLngTuple[];
   children?: ReactNode;
-  compact?: boolean;
+  size?: 'compact' | 'detail';
   onSelect?: (value: WorkOrderLocation) => void;
 };
 
-export default function WorkOrderMap({ points, children, compact, onSelect }: Props) {
+export default function WorkOrderMap({ points, children, size, onSelect }: Props) {
   return (
     <MapContainer
-      className={compact ? 'work-order-map work-order-map--compact' : 'work-order-map'}
+      className={size ? `work-order-map work-order-map--${size}` : 'work-order-map'}
       center={points[0] ?? ISTANBUL}
       zoom={points.length ? 15 : 10}
       scrollWheelZoom={false}

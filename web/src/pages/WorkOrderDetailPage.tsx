@@ -136,7 +136,7 @@ export default function WorkOrderDetailPage() {
                   </Descriptions.Item>
                 </Descriptions>
                 {wo.latitude != null && wo.longitude != null && (
-                  <WorkOrderMap compact points={[[wo.latitude, wo.longitude]]}>
+                  <WorkOrderMap size="detail" points={[[wo.latitude, wo.longitude]]}>
                     <CircleMarker center={[wo.latitude, wo.longitude]} radius={8} fillOpacity={0.9} />
                   </WorkOrderMap>
                 )}

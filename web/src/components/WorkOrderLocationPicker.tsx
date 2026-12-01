@@ -15,7 +15,7 @@ export default function WorkOrderLocationPicker({ id, value, onChange }: Props) 
 
   return (
     <Flex id={id} vertical gap={8}>
-      <WorkOrderMap compact points={point ? [point] : []} onSelect={onChange}>
+      <WorkOrderMap size="compact" points={point ? [point] : []} onSelect={onChange}>
         {point && <CircleMarker center={point} radius={8} interactive={false} fillOpacity={0.9} />}
       </WorkOrderMap>
       <Flex justify="space-between" align="center" gap={8}>
