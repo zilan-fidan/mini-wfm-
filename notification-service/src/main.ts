@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
 import { NotificationEnv } from './config/env.validation';
+import { NotificationRmqServer } from './notifications/notification-rmq.server';
 
 async function bootstrap() {
   // Hibrit uygulama: iki microservice transport'u, HTTP yok.
@@ -13,8 +14,7 @@ async function bootstrap() {
 
   // 1) RabbitMQ: workforce-service'in olaylarını tüketir
   app.connectMicroservice<MicroserviceOptions>({
-    transport: Transport.RMQ,
-    options: {
+    strategy: new NotificationRmqServer({
       urls: [config.get('RABBITMQ_URL', { infer: true })],
       queue: config.get('RABBITMQ_QUEUE', { infer: true }),
       // Kuyruk ve mesajlar broker yeniden başlasa da kaybolmaz; workforce-service ile aynı olmalı
@@ -22,7 +22,7 @@ async function bootstrap() {
       // Manuel ack: mesaj bildirim yazıldıktan sonra handler içinde ack'lenir
       noAck: false,
       prefetchCount: config.get('RABBITMQ_PREFETCH', { infer: true }),
-    },
+    }),
   });
 
   // 2) TCP: api'nin bildirim okuma istekleri

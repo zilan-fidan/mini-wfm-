@@ -651,9 +651,17 @@ ack'lenir (`notifications/manual-ack.ts`):
 | Durum | Davranış |
 |---|---|
 | Kayıt yazıldı (ya da olay zaten işlenmişti) | `ack` → kuyruktan silinir |
-| Veritabanı hatası vb. | 1 sn bekle, `nack(requeue=true)` → kuyruğa döner, yeniden denenir |
-| Geçersiz olay (eksik `eventId`, bozuk gövde) | `nack(requeue=false)` → atılır, loglanır |
+| İşleme hatası | 1, 5 ve 15 saniye beklemeli üç yeniden deneme. Son deneme de başarısızsa dead-letter kuyruğuna taşınır. |
+| Geçersiz olay veya tanımsız olay türü | Doğrudan dead-letter kuyruğuna taşınır. |
+| Hedef kuyruğa yayın başarısız | Orijinal mesaj `nack(requeue=true)` ile geri alınır. |
 | Servis ack'ten önce çöktü | RabbitMQ mesajı kendisi kuyruğa geri koyar |
+
+Dead-letter kuyruğu notification-service başlarken oluşturulur. Varsayılan adı
+`notification_events.dead-letter` ve ana kuyruğun adından türetilir. Mesajın orijinal gövdesi ve
+kimliği korunur. `notification-failure-reason`, `notification-source-queue` ve
+`notification-failed-at` başlıkları RabbitMQ yönetim ekranında inceleme için kullanılabilir.
+Yeniden deneme ve dead-letter gönderimleri broker tarafından onaylanınca orijinal teslimat ack'lenir.
+Hedefe yönlendirilemeyen veya onayı alınamayan mesaj kaynak kuyruğa geri alınır.
 
 RabbitMQ "en az bir kez" teslim eder; aynı olay iki kez gelebilir. `notification` tablosunda
 `(event_id, workforce_user_id)` tekil kısıtı vardır ve kayıt `INSERT … ON CONFLICT DO NOTHING` ile yazılır.

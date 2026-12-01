@@ -18,9 +18,18 @@ const assigned = () => ({
   assignedById: 1,
 });
 
-const rmqContext = () => {
-  const channel = { ack: jest.fn(), nack: jest.fn() };
-  const message = { content: Buffer.from('') };
+const rmqContext = (retries = 0) => {
+  const channel = {
+    ack: jest.fn(),
+    nack: jest.fn(),
+    on: jest.fn(),
+    sendToQueue: jest.fn((_queue, _body, _options, confirm) => confirm(null)),
+  };
+  const message = {
+    content: Buffer.from('original event'),
+    fields: { routingKey: 'notification_events' },
+    properties: { messageId: 'event-id', headers: { 'notification-retry-count': retries } },
+  };
   return { channel, message, context: new RmqContext([message, channel, WORK_ORDER_ASSIGNED]) };
 };
 
@@ -75,19 +84,24 @@ describe('NotificationEventsController (manuel ack)', () => {
     expect(channel.ack).toHaveBeenCalledTimes(1);
   });
 
-  it('kayıt yazılamazsa ack\'lenmez; bekledikten sonra kuyruğa geri konur', async () => {
+  it('işleme hatasında bekler ve onaylı bir tekrar deneme yayınlar', async () => {
     const { channel, message, context } = rmqContext();
     service.createForWorkOrderAssigned.mockRejectedValue(new Error('db down'));
 
     const handling = controller.onWorkOrderAssigned(assigned(), context);
     await jest.advanceTimersByTimeAsync(999);
-    expect(channel.nack).not.toHaveBeenCalled();
+    expect(channel.sendToQueue).not.toHaveBeenCalled();
 
     await jest.advanceTimersByTimeAsync(1);
     await handling;
 
-    expect(channel.ack).not.toHaveBeenCalled();
-    expect(channel.nack).toHaveBeenCalledWith(message, false, true);
+    expect(channel.sendToQueue).toHaveBeenCalledWith(
+      'notification_events', message.content,
+      expect.objectContaining({ messageId: 'event-id', headers: expect.objectContaining({ 'notification-retry-count': 1 }) }),
+      expect.any(Function),
+    );
+    expect(channel.ack).toHaveBeenCalledWith(message);
+    expect(channel.nack).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('correlationId=abc-123'), expect.any(String));
   });
 
@@ -96,14 +110,22 @@ describe('NotificationEventsController (manuel ack)', () => {
     ['members dizi değil', { ...assigned(), members: 'x' }],
     ['eventType yanlış', { ...assigned(), eventType: WORK_ORDER_STATUS_CHANGED }],
     ['gövde nesne değil', 'merhaba'],
-  ])('geçersiz olay (%s) kuyruğa geri konmadan atılır', async (_, payload) => {
+  ])('geçersiz olay (%s) dead-letter kuyruğuna taşınır', async (_, payload) => {
     const { channel, message, context } = rmqContext();
 
     await controller.onWorkOrderAssigned(payload, context);
 
     expect(service.createForWorkOrderAssigned).not.toHaveBeenCalled();
-    expect(channel.ack).not.toHaveBeenCalled();
-    expect(channel.nack).toHaveBeenCalledWith(message, false, false);
+    expect(channel.sendToQueue).toHaveBeenCalledWith(
+      'notification_events.dead-letter', message.content,
+      expect.objectContaining({
+        persistent: true,
+        headers: expect.objectContaining({ 'notification-failure-reason': 'invalid-event' }),
+      }),
+      expect.any(Function),
+    );
+    expect(channel.ack).toHaveBeenCalledWith(message);
+    expect(channel.nack).not.toHaveBeenCalled();
   });
 
   describe('workOrderOverdue', () => {
@@ -142,13 +164,16 @@ describe('NotificationEventsController (manuel ack)', () => {
       ['dueAt geçersiz', { workOrder: { id: 9, dueAt: 'dün' } }],
       ['team nesne değil', { team: 'Saha' }],
       ['members yok', { members: undefined }],
-    ])('geçersiz olay (%s) atılır', async (_, overrides) => {
+    ])('geçersiz olay (%s) dead-letter kuyruğuna taşınır', async (_, overrides) => {
       const { channel, message, context } = rmqContext();
 
       await controller.onWorkOrderOverdue(overdue(overrides), context);
 
       expect(service.createForWorkOrderOverdue).not.toHaveBeenCalled();
-      expect(channel.nack).toHaveBeenCalledWith(message, false, false);
+      expect(channel.sendToQueue).toHaveBeenCalledWith(
+        'notification_events.dead-letter', message.content, expect.any(Object), expect.any(Function),
+      );
+      expect(channel.ack).toHaveBeenCalledWith(message);
     });
   });
 
@@ -186,13 +211,47 @@ describe('NotificationEventsController (manuel ack)', () => {
 });
 
 describe('handleWithManualAck', () => {
-  it('requeue gecikmesi parametreyle değiştirilebilir', async () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
     jest.spyOn(Logger.prototype, 'error').mockImplementation();
-    const { channel, message, context } = rmqContext();
+  });
 
-    await handleWithManualAck(context, new Logger('test'), 'label', () => Promise.reject(new Error('x')), 0);
-
-    expect(channel.nack).toHaveBeenCalledWith(message, false, true);
+  afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it('deneme sınırında orijinali sadece dead-letter yayını onaylandıktan sonra ack’ler', async () => {
+    const { channel, message, context } = rmqContext(3);
+    let confirm!: (error: Error | null) => void;
+    channel.sendToQueue.mockImplementation((_queue, _body, _options, callback) => { confirm = callback; });
+
+    const handling = handleWithManualAck(context, new Logger('test'), 'label', async () => { throw new Error('db down'); });
+    await Promise.resolve();
+    expect(channel.ack).not.toHaveBeenCalled();
+    expect(channel.sendToQueue).toHaveBeenCalledWith(
+      'notification_events.dead-letter', message.content,
+      expect.objectContaining({ headers: expect.objectContaining({ 'notification-failure-reason': 'retries-exhausted' }) }),
+      expect.any(Function),
+    );
+
+    confirm(null);
+    await handling;
+    expect(channel.ack).toHaveBeenCalledWith(message);
+  });
+
+  it('broker onay verse bile yönlendirilmemiş mesajın orijinalini yeniden kuyruğa alır', async () => {
+    const { channel, message, context } = rmqContext(3);
+    channel.sendToQueue.mockImplementation((_queue, _body, options, confirm) => {
+      const onReturn = channel.on.mock.calls[0][1];
+      onReturn({ properties: { headers: options.headers } });
+      confirm(null);
+    });
+
+    const handling = handleWithManualAck(context, new Logger('test'), 'label', async () => { throw new Error('db down'); });
+    await jest.advanceTimersByTimeAsync(1000);
+    await handling;
+    expect(channel.ack).not.toHaveBeenCalled();
+    expect(channel.nack).toHaveBeenCalledWith(message, false, true);
   });
 });
