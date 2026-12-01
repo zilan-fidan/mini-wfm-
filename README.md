@@ -489,7 +489,7 @@ içerir.
 
 İş emrinin güncellenmesi ve geçmiş kaydının eklenmesi aynı PostgreSQL transaction'ı içinde
 gerçekleştirilir. Geçmiş kaydı oluşturulamazsa durum değişikliği de rollback edilir. Yeni bir iş emri
-oluşturulduğunda ilk geçmiş kaydı `null → OPEN` olarak aynı transaction içinde oluşturulur.
+oluşturulduğunda ilk geçmiş kaydı ekipsiz işlerde `null → OPEN`, ekip seçilen işlerde `null → ASSIGNED` olarak aynı transaction içinde oluşturulur. İlk atamada aktif ekip ve aktif üye kuralları uygulanır. Bildirim için atama olayı aynı transaction içinde outbox’a yazılır.
 
 ### Ekip pasifleştirme ve personel çıkarma kararı
 

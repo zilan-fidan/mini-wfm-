@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
 import { WorkOrderPriority } from '../enums/work-order-priority.enum';
 import { WorkOrderStatus } from './change-work-order-status.dto';
 
@@ -93,6 +93,12 @@ export class ListWorkOrdersQueryDto {
   })
   @IsBoolean()
   hasLocation?: boolean;
+
+  @ApiPropertyOptional({ description: 'İstanbul saatine göre son tarih (YYYY-MM-DD)', example: '2026-12-01' })
+  @IsOptional()
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  dueOn?: string;
 
   @ApiPropertyOptional({
     description: 'Sıralama alanı',

@@ -30,8 +30,10 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
   const needsTeam = !!transition?.requiresTeam;
 
   useEffect(() => {
-    if (open) form.resetFields();
-  }, [open, form]);
+    if (!open) return;
+    form.resetFields();
+    if (needsTeam && workOrder.teamId != null) form.setFieldValue('teamId', workOrder.teamId);
+  }, [open, needsTeam, workOrder.teamId, form]);
 
   // Ekip ataması sırasında en uygun ekipler önerilir
   const { data: suggestions, isFetching: loadingSuggestions } = useQuery({

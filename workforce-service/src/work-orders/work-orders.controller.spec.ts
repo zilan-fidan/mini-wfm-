@@ -1,6 +1,5 @@
 
 import { RpcException } from '@nestjs/microservices';
-import { Repository } from 'typeorm';
 
 import { WorkOrdersController } from './work-orders.controller';
 import { WorkOrdersService } from './work-orders.service';
@@ -9,7 +8,6 @@ import { WorkOrder } from './entities/work-order.entity';
 import { WorkOrderPriority } from './enums/work-order-priority.enum';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 
-import { Team } from '../teams/entities/team.entity';
 import { CorrelationContextService } from '../common/correlation/correlation-context.service';
 
 describe('WorkOrdersController', () => {
@@ -19,10 +17,6 @@ describe('WorkOrdersController', () => {
     createWorkOrder: jest.fn(),
     findOneWorkOrder: jest.fn(),
     updateWorkOrder: jest.fn(),
-  };
-
-  const teamRepository = {
-    findOne: jest.fn(),
   };
 
   const correlationContext = {
@@ -68,7 +62,6 @@ describe('WorkOrdersController', () => {
 
     controller = new WorkOrdersController(
       workOrdersService as unknown as WorkOrdersService,
-      teamRepository as unknown as Repository<Team>,
       correlationContext as unknown as CorrelationContextService,
     );
   });

@@ -1,15 +1,6 @@
 import { http } from './http';
 import type { PaginatedResponse } from '../types/pagination';
-import type {
-  ChangeStatusPayload,
-  CreateWorkOrderPayload,
-  ListWorkOrdersParams,
-  TeamSuggestions,
-  UpdateWorkOrderPayload,
-  WorkOrder,
-  WorkOrderDetail,
-  WorkOrderHistoryItem,
-} from '../types/work-order';
+import type {ChangeStatusPayload,CreateWorkOrderPayload,ListWorkOrdersParams,TeamSuggestions,UpdateWorkOrderPayload,WorkOrder,WorkOrderDetail,WorkOrderHistoryItem,WorkOrderLocation,} from '../types/work-order';
 
 export async function listWorkOrders(params: ListWorkOrdersParams, signal?: AbortSignal): Promise<PaginatedResponse<WorkOrder>> {
   const { data } = await http.get<PaginatedResponse<WorkOrder>>('/work-orders', {
@@ -47,5 +38,13 @@ export async function getWorkOrderHistory(id: number | string): Promise<WorkOrde
 
 export async function getTeamSuggestions(id: number | string): Promise<TeamSuggestions> {
   const { data } = await http.get<TeamSuggestions>(`/work-orders/${id}/team-suggestions`);
+  return data;
+}
+
+export async function searchWorkOrderAddresses(query: string, signal?: AbortSignal) {
+  const { data } = await http.get<(WorkOrderLocation & { label: string })[]>('/work-order-addresses', {
+    params: { q: query },
+    signal,
+  });
   return data;
 }

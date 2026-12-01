@@ -1,9 +1,9 @@
-import { EditOutlined } from '@ant-design/icons';
+import { CompassOutlined, EditOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Breadcrumb, Button, Card, Col, Descriptions, Empty, Result, Row, Skeleton, Space, Timeline, Typography } from 'antd';
 import dayjs from 'dayjs';
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useLayoutEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { getTeam } from '../api/teams.api';
 import { getWorkOrder, getWorkOrderHistory } from '../api/work-orders.api';
 import { useAuth } from '../auth/AuthContext';
@@ -30,6 +30,12 @@ const TIMELINE_COLORS: Record<WorkOrderStatus, string> = {
 export default function WorkOrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const fromMap = state?.fromWorkOrdersMap === true;
+
+  useLayoutEffect(() => {
+    if (fromMap) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [fromMap, id]);
   const { user, canPlan } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
   const [transition, setTransition] = useState<Transition | null>(null);
@@ -59,7 +65,7 @@ export default function WorkOrderDetailPage() {
         status="404"
         title="İş emri bulunamadı"
         extra={
-          <Button type="primary" onClick={() => navigate('/work-orders')}>
+          <Button type="primary" onClick={() => fromMap ? navigate(-1) : navigate('/work-orders')}>
             Listeye dön
           </Button>
         }
@@ -74,7 +80,23 @@ export default function WorkOrderDetailPage() {
     <>
       <Breadcrumb
         style={{ marginBottom: 16 }}
-        items={[{ title: <Link to="/work-orders">İş Emirleri</Link> }, { title: wo?.code ?? 'Yükleniyor...' }]}
+        items={[
+          {
+            title: (
+              <Link
+                to="/work-orders"
+                onClick={(event) => {
+                  if (!fromMap || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  navigate(-1);
+                }}
+              >
+                İş Emirleri
+              </Link>
+            ),
+          },
+          { title: wo?.code ?? 'Yükleniyor...' },
+        ]}
       />
 
       {isLoading || !wo ? (
@@ -131,7 +153,23 @@ export default function WorkOrderDetailPage() {
                   </Descriptions.Item>
                   <Descriptions.Item label="Saha konumu" span={2}>
                     {wo.latitude != null && wo.longitude != null
-                      ? `${wo.latitude.toFixed(5)}, ${wo.longitude.toFixed(5)}`
+                      ? (
+                        <Space wrap>
+                          <span>{wo.latitude.toFixed(5)}, {wo.longitude.toFixed(5)}</span>
+                          <Button
+                            size="small"
+                            icon={<CompassOutlined />}
+                            href={`https://www.google.com/maps/dir/?${new URLSearchParams({
+                              api: '1',
+                              destination: `${wo.latitude},${wo.longitude}`,
+                            })}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Yol tarifi al
+                          </Button>
+                        </Space>
+                      )
                       : 'Konum eklenmemiş'}
                   </Descriptions.Item>
                 </Descriptions>

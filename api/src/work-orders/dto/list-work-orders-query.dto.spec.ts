@@ -47,6 +47,17 @@ describe('ListWorkOrdersQueryDto', () => {
     });
   });
 
+  it('son tarih için geçerli bir takvim günü kabul eder', async () => {
+    expect(await check({ dueOn: '2026-12-01' })).toHaveLength(0);
+  });
+
+  it.each(['2026-02-30', '2026-12-01T00:00:00Z', '2026-12', '0000-01-01'])(
+    'geçersiz son tarih filtresini reddeder (%s)',
+    async (dueOn) => {
+      expect((await check({ dueOn }))[0]?.property).toBe('dueOn');
+    },
+  );
+
   it('overdue "true" metni boolean true olur', () => {
     expect(build({ overdue: 'true' }).overdue).toBe(true);
   });

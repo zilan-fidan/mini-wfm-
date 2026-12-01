@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WorkOrder } from './entities/work-order.entity';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { WorkOrderStatusHistory } from './entities/work-order-status-history.entity';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { RpcException } from '@nestjs/microservices';
@@ -12,13 +12,62 @@ import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
 import {IS_OVERDUE_SQL,WORK_ORDER_ALIAS,resolveSortDirection,resolveWorkOrderSortColumn,} from './constants/work-order-list';
 import { workOrderNotFound, workOrderVersionConflict } from './constants/work-order-errors';
 import { WorkOrderOutbox } from '../events/work-order-outbox.service';
-import {
-  WORK_ORDER_ASSIGNED,
-  WORK_ORDER_STATUS_CHANGED,
-  WorkOrderEventDraft,
-} from '../events/work-order-events';
+import {WORK_ORDER_ASSIGNED, WORK_ORDER_STATUS_CHANGED, WorkOrderEventDraft} from '../events/work-order-events';
 
 
+
+async function resolveAssignment(manager: EntityManager, teamId: number | null | undefined) {
+  if (teamId == null || !Number.isInteger(teamId) || teamId <= 0) {
+    throw new RpcException({ statusCode: 400, message: 'Atama için geçerli bir teamId zorunludur' });
+  }
+
+  const team = await manager.getRepository(Team).findOne({
+    select: { id: true, name: true, isActive: true },
+    where: { id: teamId },
+  });
+  if (!team) {
+    throw new RpcException({ statusCode: 404, message: 'Ekip bulunamadı' });
+  }
+  if (!team.isActive) {
+    throw new RpcException({ statusCode: 409, message: 'Pasif ekibe iş emri atanamaz' });
+  }
+
+  const activeMembers = await manager.getRepository(WorkforceUser).find({
+    select: { id: true, firstname: true, lastname: true },
+    where: { teamId, isActive: true },
+    order: { id: 'ASC' },
+  });
+  if (activeMembers.length === 0) {
+    throw new RpcException({ statusCode: 409, message: 'Aktif üyesi olmayan ekibe iş emri atanamaz' });
+  }
+
+  return {
+    team: { id: team.id, name: team.name },
+    members: activeMembers.map(({ id, firstname, lastname }) => ({ id, firstname, lastname })),
+  };
+}
+
+function assignmentEvent(
+  workOrder: WorkOrder,
+  assignment: Awaited<ReturnType<typeof resolveAssignment>>,
+  assignedById: number,
+  occurredAt: string,
+): WorkOrderEventDraft {
+  return {
+    eventType: WORK_ORDER_ASSIGNED,
+    occurredAt,
+    workOrder: {
+      id: workOrder.id,
+      code: workOrder.code,
+      title: workOrder.title,
+      version: workOrder.version,
+      priority: workOrder.priority,
+      dueAt: new Date(workOrder.dueAt).toISOString(),
+    },
+    ...assignment,
+    assignedById,
+  };
+}
 
 @Injectable()
 export class WorkOrdersService {
@@ -29,46 +78,34 @@ export class WorkOrdersService {
     private readonly workOrderEvents: WorkOrderOutbox,
   ) {}
 
-  // 1. Yeni iş emri oluşturma
-  
-async createWorkOrder(
-  data: Partial<WorkOrder>,
-): Promise<WorkOrder> {
-  return this.dataSource.transaction(async (manager) => {
-
-    // 1. Yeni iş emrini oluştur
-    const workOrder = manager.create(WorkOrder, {
-      ...data,
-      status: WorkOrderStatus.OPEN,
-      version: 1,
-    });
-
-    // 2. İş emrini veritabanına kaydet
-    const savedWorkOrder = await manager.save(
-      WorkOrder,
-      workOrder,
-    );
-
-    // 3. İlk geçmiş kaydını oluştur
-    const history = manager.create(
-      WorkOrderStatusHistory,
-      {
-        workOrderId: savedWorkOrder.id,
+  async createWorkOrder(data: Partial<WorkOrder>): Promise<WorkOrder> {
+    return this.dataSource.transaction(async (manager) => {
+      const assignment = data.teamId == null ? undefined : await resolveAssignment(manager, data.teamId);
+      const workOrder = manager.create(WorkOrder, {
+        ...data,
+        teamId: assignment?.team.id ?? null,
+        status: assignment ? WorkOrderStatus.ASSIGNED : WorkOrderStatus.OPEN,
+        version: 1,
+      });
+      const saved = await manager.save(WorkOrder, workOrder);
+      await manager.save(WorkOrderStatusHistory, manager.create(WorkOrderStatusHistory, {
+        workOrderId: saved.id,
         fromStatus: null,
-        toStatus: WorkOrderStatus.OPEN,
-        teamId: savedWorkOrder.teamId ?? null,
+        toStatus: saved.status,
+        teamId: saved.teamId,
         reason: null,
-        changedById: savedWorkOrder.createdById,
-      },
-    );
+        changedById: saved.createdById,
+      }));
 
-    // 4. İlk geçmiş kaydını kaydet
-    await manager.save(WorkOrderStatusHistory, history);
+      if (assignment) {
+        await this.workOrderEvents.enqueue(manager, [{
+          draft: assignmentEvent(saved, assignment, saved.createdById, saved.createdAt.toISOString()),
+        }]);
+      }
 
-    // 5. Oluşturulan iş emrini döndür
-    return savedWorkOrder;
-  });
-}
+      return saved;
+    });
+  }
 
   // Filtreli, sıralı, sayfalı liste; her kayıtta ekip ve hesaplanan isOverdue bulunur
   async findAllWorkOrders(query: FindAllWorkOrdersDto) {
@@ -81,6 +118,7 @@ async createWorkOrder(
       teamId,
       overdue,
       hasLocation,
+      dueOn,
       sortBy = 'createdAt',
       sortOrder = 'desc',
     } = query;
@@ -120,6 +158,14 @@ async createWorkOrder(
 
     if (hasLocation === true) {
       qb.andWhere('wo.latitude IS NOT NULL');
+    }
+
+    if (dueOn) {
+      qb.andWhere(
+        `wo.dueAt >= (CAST(:dueOn AS date)::timestamp AT TIME ZONE 'Europe/Istanbul')
+         AND wo.dueAt < ((CAST(:dueOn AS date) + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')`,
+        { dueOn },
+      );
     }
 
     const total = await qb.getCount();
@@ -294,65 +340,10 @@ async changeWorkOrderStatus(
     }
 
     // 6. OPEN -> ASSIGNED
-    let assignment:
-      | { team: { id: number; name: string }; members: { id: number; firstname: string; lastname: string }[] }
-      | undefined;
-
-    if (
-      fromStatus === WorkOrderStatus.OPEN &&
-      toStatus === WorkOrderStatus.ASSIGNED
-    ) {
-      if (!Number.isInteger(teamId) || (teamId ?? 0) <= 0) {
-        throw new RpcException({
-          statusCode: 400,
-          message: 'Atama için geçerli bir teamId zorunludur',
-        });
-      }
-
-      const assignedTeamId = teamId as number;
-      const team = await manager.getRepository(Team).findOne({
-        where: { id: assignedTeamId },
-      });
-
-      if (!team) {
-        throw new RpcException({
-          statusCode: 404,
-          message: 'Ekip bulunamadı',
-        });
-      }
-
-      if (!team.isActive) {
-        throw new RpcException({
-          statusCode: 409,
-          message: 'Pasif ekibe iş emri atanamaz',
-        });
-      }
-
-      // Aktif üyeler aynı transaction içinde okunur; workOrderAssigned olayı bu listeyi taşır
-      const activeMembers = await manager
-        .getRepository(WorkforceUser)
-        .find({
-          select: { id: true, firstname: true, lastname: true },
-          where: {
-            teamId: assignedTeamId,
-            isActive: true,
-          },
-          order: { id: 'ASC' },
-        });
-
-      if (activeMembers.length === 0) {
-        throw new RpcException({
-          statusCode: 409,
-          message: 'Aktif üyesi olmayan ekibe iş emri atanamaz',
-        });
-      }
-
-      workOrder.teamId = assignedTeamId;
-      assignment = {
-        team: { id: team.id, name: team.name },
-        members: activeMembers.map(({ id, firstname, lastname }) => ({ id, firstname, lastname })),
-      };
-    }
+    const assignment = fromStatus === WorkOrderStatus.OPEN && toStatus === WorkOrderStatus.ASSIGNED
+      ? await resolveAssignment(manager, teamId)
+      : undefined;
+    if (assignment) workOrder.teamId = assignment.team.id;
 
     // 7. ASSIGNED -> OPEN: atamayı geri al
     if (
@@ -415,19 +406,8 @@ async changeWorkOrderStatus(
       },
     ];
 
-    if (toStatus === WorkOrderStatus.ASSIGNED && assignment) {
-      drafts.push({
-        eventType: WORK_ORDER_ASSIGNED,
-        occurredAt,
-        workOrder: {
-          ...snapshot,
-          priority: updated.priority,
-          dueAt: new Date(updated.dueAt).toISOString(),
-        },
-        team: assignment.team,
-        members: assignment.members,
-        assignedById: changedById,
-      });
+    if (assignment) {
+      drafts.push(assignmentEvent(updated, assignment, changedById, occurredAt));
     }
 
     await this.workOrderEvents.enqueue(manager, drafts.map((draft) => ({ draft })));

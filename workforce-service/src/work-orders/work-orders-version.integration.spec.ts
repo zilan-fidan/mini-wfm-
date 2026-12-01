@@ -187,6 +187,76 @@ describe('İş emri optimistic locking (PostgreSQL entegrasyon)', () => {
       activeIds = users.filter((u) => u.isActive).map((u) => u.id);
     });
 
+    const createThroughService = (teamId?: number) => service.createWorkOrder({
+      code: `IE-CREATE-${++seq}`,
+      title: 'Yeni saha işi',
+      priority: WorkOrderPriority.MEDIUM,
+      dueAt: future,
+      createdById: accountId,
+      teamId,
+    });
+
+    it('ekip seçilirse ilk kayıt ASSIGNED olur ve aktif üyelere atama olayı yazılır', async () => {
+      const created = await createThroughService(teamId);
+
+      expect(created).toMatchObject({ status: WorkOrderStatus.ASSIGNED, teamId, version: 1 });
+      expect(await db.getRepository(WorkOrderStatusHistory).findBy({ workOrderId: created.id })).toMatchObject([
+        { fromStatus: null, toStatus: WorkOrderStatus.ASSIGNED, teamId, changedById: accountId },
+      ]);
+      const [assigned] = (await entries()).map(({ payload }) => payload);
+      expect(assigned).toMatchObject({
+        eventType: WORK_ORDER_ASSIGNED,
+        workOrder: { id: created.id, code: created.code, version: 1 },
+        team: { id: teamId },
+        assignedById: accountId,
+      });
+      expect(assigned.eventType === WORK_ORDER_ASSIGNED && assigned.members.map((member) => member.id)).toEqual(activeIds);
+      expect(await entries()).toHaveLength(1);
+    });
+
+    it('ekipsiz ilk kayıt OPEN olur ve atama olayı yazılmaz', async () => {
+      const created = await createThroughService();
+
+      expect(created).toMatchObject({ status: WorkOrderStatus.OPEN, teamId: null, version: 1 });
+      expect(await db.getRepository(WorkOrderStatusHistory).findBy({ workOrderId: created.id })).toMatchObject([
+        { fromStatus: null, toStatus: WorkOrderStatus.OPEN, teamId: null },
+      ]);
+      expect(await entries()).toHaveLength(0);
+    });
+
+    it('pasif veya aktif üyesiz ekip seçilirse iş emri oluşmaz', async () => {
+      const [inactive, empty] = await db.getRepository(Team).save([
+        { name: 'Pasif atama ekibi', isActive: false },
+        { name: 'Üyesiz atama ekibi' },
+      ]);
+      const count = await db.getRepository(WorkOrder).count();
+
+      expect(await rpcError(createThroughService(inactive.id))).toMatchObject({ statusCode: 409 });
+      expect(await rpcError(createThroughService(empty.id))).toMatchObject({ statusCode: 409 });
+      expect(await db.getRepository(WorkOrder).count()).toBe(count);
+      expect(await entries()).toHaveLength(0);
+    });
+
+    it('atama olayı kaydedilemezse iş emri ve geçmiş kaydı geri alınır', async () => {
+      const count = await db.getRepository(WorkOrder).count();
+      const historyCount = await db.getRepository(WorkOrderStatusHistory).count();
+      const enqueue = outbox.enqueue.bind(outbox);
+      const spy = jest.spyOn(outbox, 'enqueue').mockImplementationOnce(async (manager, events) => {
+        await enqueue(manager, events);
+        throw new Error('outbox yazımı başarısız');
+      });
+
+      try {
+        await expect(createThroughService(teamId)).rejects.toThrow('outbox yazımı başarısız');
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(await db.getRepository(WorkOrder).count()).toBe(count);
+      expect(await db.getRepository(WorkOrderStatusHistory).count()).toBe(historyCount);
+      expect(await entries()).toHaveLength(0);
+    });
+
     it('ASSIGNED geçişiyle birlikte aktif üyeleri içeren iki olay outbox’a yazılır', async () => {
       const wo = await createWorkOrder();
 

@@ -1,6 +1,8 @@
 import type { Role } from '../types/auth';
 import type { WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
 
+export const ACTIVE_WORK_ORDER_STATUSES: WorkOrderStatus[] = ['OPEN', 'ASSIGNED', 'IN_PROGRESS'];
+
 export const STATUS_LABELS: Record<WorkOrderStatus, string> = {
   OPEN: 'Açık',
   ASSIGNED: 'Atandı',

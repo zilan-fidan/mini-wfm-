@@ -23,10 +23,11 @@ export class WorkOrdersController {
 
   @Roles(Role.ADMIN, Role.PLANNER)
   @Post()
-  @ApiOperation({summary: 'Yeni iş emri oluşturur',description: 'Yetkili roller: ADMIN, PLANNER',})
+  @ApiOperation({summary: 'Yeni iş emri oluşturur',description: 'Yetkili roller: ADMIN, PLANNER. Ekip seçilirse iş emri doğrudan atanır.',})
   @ApiCreatedResponse({description: 'İş emri oluşturuldu',})
   @ApiBadRequestResponse({description: 'Geçersiz veri veya geçmiş bitiş tarihi',})
   @ApiNotFoundResponse({ description: 'Ekip bulunamadı',})
+  @ApiConflictResponse({ description: 'Ekip pasif veya aktif üyesi yok' })
   @ApiUnauthorizedResponse({ description: 'Token eksik veya geçersiz',})
   @ApiForbiddenResponse({ description: 'Bu işlem için yetkiniz yok',})
   create(@Body() dto: CreateWorkOrderDto) {

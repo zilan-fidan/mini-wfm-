@@ -18,3 +18,49 @@
   flex-direction: column;
   gap: 12px;
 }
+
+.work-order-pin,
+.work-order-pin-cluster {
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #172b4d66;
+}
+
+.work-order-pin {
+  background: #155eef;
+}
+
+.work-order-pin--overdue {
+  background: #b42318;
+}
+
+.work-order-pin--selected {
+  outline: 2px solid #182230;
+}
+
+.work-order-pin-cluster {
+  display: grid;
+  place-items: center;
+  background: #334d75;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.work-order-map-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.work-order-map-legend-item .work-order-pin {
+  width: 14px;
+  height: 14px;
+}
+
+.work-order-map-legend-item .work-order-pin-cluster {
+  width: 21px;
+  height: 21px;
+  font-size: 11px;
+}

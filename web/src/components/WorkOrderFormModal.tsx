@@ -22,10 +22,11 @@ type FormValues = {
 type Props = {
   open: boolean;
   workOrder: WorkOrderDetail | null; // null = yeni
+  initialLocation?: WorkOrderLocation;
   onClose: () => void;
 };
 
-export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) {
+export default function WorkOrderFormModal({ open, workOrder, initialLocation, onClose }: Props) {
   const [form] = Form.useForm<FormValues>();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -45,9 +46,13 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
       });
     } else {
       form.resetFields();
-      form.setFieldsValue({ priority: 'MEDIUM', dueAt: dayjs().add(3, 'day').hour(17).minute(0).second(0) });
+      form.setFieldsValue({
+        priority: 'MEDIUM',
+        dueAt: dayjs().add(3, 'day').hour(17).minute(0).second(0),
+        location: initialLocation,
+      });
     }
-  }, [open, workOrder, form]);
+  }, [open, workOrder, initialLocation, form]);
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>
@@ -85,6 +90,9 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
       confirmLoading={mutation.isPending}
       onCancel={onClose}
       onOk={() => form.submit()}
+      width={640}
+      centered
+      styles={{ body: { maxHeight: 'calc(100dvh - 160px)', overflowY: 'auto', paddingInline: 2 } }}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={(v) => mutation.mutate(v)}>

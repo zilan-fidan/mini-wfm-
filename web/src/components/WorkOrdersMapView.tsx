@@ -1,18 +1,45 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Card, Flex, Spin, Typography } from 'antd';
-import { useMemo, useState } from 'react';
+import { Alert, Button, Card, Flex, Spin, Typography } from 'antd';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { CircleMarker } from 'react-leaflet';
 import type { LatLngTuple } from 'leaflet';
 import { listWorkOrders } from '../api/work-orders.api';
-import type { ListWorkOrdersParams } from '../types/work-order';
+import type { ListWorkOrdersParams, WorkOrderLocation } from '../types/work-order';
 import { OverdueBadge, PriorityBadge, StatusBadge } from './WorkOrderTags';
-import WorkOrderMap from './WorkOrderMap';
+import WorkOrderMap, { type MapViewport } from './WorkOrderMap';
+import WorkOrderMarkerClusters from './WorkOrderMarkerClusters';
 
-type Props = { filters: Omit<ListWorkOrdersParams, 'page' | 'limit'> };
+type MapFilters = Omit<ListWorkOrdersParams, 'page' | 'limit'>;
 
-export default function WorkOrdersMapView({ filters }: Props) {
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+export type WorkOrdersMapReturn = {
+  filters: MapFilters;
+  selectedId: number;
+  groupIds?: number[];
+  viewport?: MapViewport;
+};
+
+type Props = {
+  filters: MapFilters;
+  restored?: WorkOrdersMapReturn;
+  onOpenDetail: (snapshot: WorkOrdersMapReturn) => void;
+  onCreateAt?: (location: WorkOrderLocation) => void;
+};
+
+export default function WorkOrdersMapView({ filters, restored, onOpenDetail, onCreateAt }: Props) {
+  const filterKey = JSON.stringify(filters);
+  const [lastFilterKey, setLastFilterKey] = useState(filterKey);
+  const [pickingLocation, setPickingLocation] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(restored?.selectedId ?? null);
+  const [openGroup, setOpenGroup] = useState(() => restored?.groupIds ? new Set(restored.groupIds) : null);
+  const [restoredViewport, setRestoredViewport] = useState(restored?.viewport);
+  if (lastFilterKey !== filterKey) {
+    setLastFilterKey(filterKey);
+    setOpenGroup(null);
+    setRestoredViewport(undefined);
+    setSelectedId(null);
+  }
+  const viewport = useRef<MapViewport>(undefined);
+  const trackViewport = useCallback((value: MapViewport) => { viewport.current = value; }, []);
   const { data, isPending, isPlaceholderData, isError } = useQuery({
     queryKey: ['work-orders', 'map', filters],
     placeholderData: keepPreviousData,
@@ -31,11 +58,21 @@ export default function WorkOrdersMapView({ filters }: Props) {
     },
   });
 
+  const groupIds = openGroup && (!data || data.some((order) =>
+    openGroup.has(order.id) && order.latitude != null && order.longitude != null))
+    ? openGroup
+    : undefined;
+  const showGroup = useCallback((ids: number[]) => {
+    setOpenGroup(new Set(ids));
+    setRestoredViewport(undefined);
+    setSelectedId(null);
+  }, []);
+
   const markers = useMemo(() => (data ?? []).flatMap((order) => {
-    if (order.latitude == null || order.longitude == null) return [];
+    if ((groupIds && !groupIds.has(order.id)) || order.latitude == null || order.longitude == null) return [];
     const point: LatLngTuple = [order.latitude, order.longitude];
     return [{ order, point }];
-  }), [data]);
+  }), [data, groupIds]);
   const points = useMemo(() => markers.map(({ point }) => point), [markers]);
 
   const isLoading = isPending || isPlaceholderData;
@@ -43,9 +80,26 @@ export default function WorkOrdersMapView({ filters }: Props) {
 
   return (
     <Flex vertical gap={8}>
-      <Typography.Text type="secondary" role="status">
-        {isLoading ? 'İş emirleri yükleniyor…' : `${markers.length} konumlu iş emri`}
-      </Typography.Text>
+      <Flex wrap align="center" justify="space-between" gap={8}>
+        <Typography.Text type="secondary" role="status">
+          {isLoading ? 'İş emirleri yükleniyor…' : groupIds
+            ? `Grupta ${markers.length} iş emri`
+            : `${markers.length} konumlu iş emri`}
+        </Typography.Text>
+        <Flex wrap gap={8}>
+          {!isLoading && groupIds && (
+            <Button size="small" onClick={() => { setOpenGroup(null); setRestoredViewport(undefined); setSelectedId(null); }}>
+              Tüm işaretçileri göster
+            </Button>
+          )}
+          {onCreateAt && (
+            <Button size="small" onClick={() => setPickingLocation(!pickingLocation)} aria-pressed={pickingLocation}>
+              {pickingLocation ? 'Konum seçimini iptal et' : 'Haritadan iş emri oluştur'}
+            </Button>
+          )}
+        </Flex>
+      </Flex>
+      {pickingLocation && <Typography.Text>Yeni iş emri için haritada bir konum seçin.</Typography.Text>}
       <div className="work-orders-map-view">
         <Card size="small" title="İş emri bilgileri" aria-live="polite">
           {isLoading ? (
@@ -56,7 +110,16 @@ export default function WorkOrdersMapView({ filters }: Props) {
             <Typography.Text type="secondary">Bu filtrelere uyan konumlu iş emri bulunamadı.</Typography.Text>
           ) : selectedOrder ? (
             <Flex wrap align="center" gap={8}>
-              <Link to={`/work-orders/${selectedOrder.id}`}>
+              <Link
+                to={`/work-orders/${selectedOrder.id}`}
+                state={{ fromWorkOrdersMap: true }}
+                onClick={() => onOpenDetail({
+                  filters,
+                  selectedId: selectedOrder.id,
+                  groupIds: groupIds && [...groupIds],
+                  viewport: viewport.current,
+                })}
+              >
                 {selectedOrder.code} · {selectedOrder.title}
               </Link>
               <span>{selectedOrder.team?.name ?? 'Ekibe atanmadı'}</span>
@@ -70,17 +133,39 @@ export default function WorkOrdersMapView({ filters }: Props) {
             <Typography.Text type="secondary">Bilgileri görmek için haritada bir işaretçiye tıklayın.</Typography.Text>
           )}
         </Card>
-        <WorkOrderMap points={points}>
-          {!isLoading && markers.map(({ order, point }) => (
-            <CircleMarker
-              key={order.id}
-              center={point}
-              radius={order.id === selectedId ? 11 : 8}
-              color={order.isOverdue ? '#b42318' : '#155eef'}
-              fillOpacity={0.85}
-              eventHandlers={{ click: () => setSelectedId(order.id) }}
+        <Flex wrap align="center" gap="6px 16px" role="group" aria-label="Harita işaretçileri">
+          <Typography.Text className="work-order-map-legend-item" type="secondary">
+            <span className="work-order-pin" aria-hidden="true" />
+            Gecikmeyen iş
+          </Typography.Text>
+          <Typography.Text className="work-order-map-legend-item" type="secondary">
+            <span className="work-order-pin work-order-pin--overdue" aria-hidden="true" />
+            Geciken iş
+          </Typography.Text>
+          <Typography.Text className="work-order-map-legend-item" type="secondary">
+            <span className="work-order-pin-cluster" aria-hidden="true">3</span>
+            Yakın işlerin grubu
+          </Typography.Text>
+        </Flex>
+        <WorkOrderMap
+          points={points}
+          maxFitZoom={groupIds ? 19 : undefined}
+          initialViewport={groupIds || !openGroup ? restoredViewport : undefined}
+          onViewportChange={trackViewport}
+          onSelect={pickingLocation && onCreateAt ? (location) => {
+            setPickingLocation(false);
+            onCreateAt(location);
+          } : undefined}
+        >
+          {!isLoading && (
+            <WorkOrderMarkerClusters
+              markers={markers}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onOpenGroup={showGroup}
+              groupOpen={Boolean(groupIds)}
             />
-          ))}
+          )}
         </WorkOrderMap>
       </div>
     </Flex>

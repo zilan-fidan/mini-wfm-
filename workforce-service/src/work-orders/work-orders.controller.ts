@@ -1,10 +1,7 @@
 import { Controller, HttpStatus } from '@nestjs/common';
 import {MessagePattern,RpcException,} from '@nestjs/microservices';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { WorkOrdersService } from './work-orders.service';
 import { WorkOrderPriority } from './enums/work-order-priority.enum';
-import { Team } from '../teams/entities/team.entity';
 import { CorrelationContextService } from '../common/correlation/correlation-context.service';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import {WORK_ORDER_TRANSITIONS,WORK_ORDER_STATUS_LABELS,} from './constants/work-order-transitions';
@@ -57,8 +54,6 @@ type UpdateWorkOrderPayload = {
 export class WorkOrdersController {
   constructor(
     private readonly workOrdersService: WorkOrdersService,
-    @InjectRepository(Team)
-    private readonly teamRepository: Repository<Team>,
     private readonly correlationContext: CorrelationContextService,
   ) {}
 
@@ -115,30 +110,7 @@ export class WorkOrdersController {
       });
     }
 
-    // 5. Ekip kontrolü
-    const teamId = payload.teamId ?? null;
-
-    if (teamId !== null) {
-      if (!Number.isInteger(teamId) || teamId <= 0) {
-        throw new RpcException({
-          statusCode: HttpStatus.BAD_REQUEST,
-          message: 'Geçersiz ekip ID değeri',
-        });
-      }
-
-      const team = await this.teamRepository.findOne({
-        where: { id: teamId },
-      });
-
-      if (!team) {
-        throw new RpcException({
-          statusCode: HttpStatus.NOT_FOUND,
-          message: 'Ekip bulunamadı',
-        });
-      }
-    }
-
-    // 6. Actor bilgisi
+    // 5. Actor bilgisi
     const actor = this.correlationContext.getActor();
 
     if (!actor) {
@@ -148,17 +120,15 @@ export class WorkOrdersController {
       });
     }
 
-    // 7. İş emrini oluştur
+    // 6. İş emrini oluştur
     return this.workOrdersService.createWorkOrder({
       title: payload.title.trim(),
       description: payload.description ?? null,
       priority,
-      status: WorkOrderStatus.OPEN,
-      teamId,
+      teamId: payload.teamId ?? null,
       dueAt,
       ...(payload.location !== undefined && locationColumns(payload.location)),
       createdById: actor.id,
-      version: 1,
     });
   }
 

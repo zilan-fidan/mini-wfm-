@@ -1,10 +1,10 @@
 import { ClockCircleOutlined, ExclamationCircleOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Checkbox, Col, Empty, Flex, Input, Row, Segmented, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { listTeams } from '../api/teams.api';
 import KpiCard from '../components/dashboard/KpiCard';
 import WeeklyBarChart, { type WeeklyPoint } from '../components/dashboard/WeeklyBarChart';
@@ -12,24 +12,29 @@ import { listWorkOrders } from '../api/work-orders.api';
 import { useAuth } from '../auth/AuthContext';
 import PageHeader from '../components/PageHeader';
 import TeamSelect from '../components/TeamSelect';
+import TeamFieldOverview from '../components/TeamFieldOverview';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
-import WorkOrdersMapView from '../components/WorkOrdersMapView';
+import WorkOrdersMapView, { type WorkOrdersMapReturn } from '../components/WorkOrdersMapView';
 import { OverdueBadge, PriorityBadge, StatusBadge } from '../components/WorkOrderTags';
-import type { ListWorkOrdersParams, WorkOrder, WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
-import { formatDateTime } from '../utils/date';
-import { PRIORITY_OPTIONS, STATUS_OPTIONS } from '../utils/work-order';
+import type { ListWorkOrdersParams, WorkOrder, WorkOrderLocation, WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
+import { formatDateTime, ISTANBUL_TIME_ZONE } from '../utils/date';
+import { ACTIVE_WORK_ORDER_STATUSES, PRIORITY_OPTIONS, STATUS_OPTIONS } from '../utils/work-order';
 
 type SortBy = NonNullable<ListWorkOrdersParams['sortBy']>;
 
 export default function WorkOrdersPage() {
   const { canPlan } = useAuth();
-  const [view, setView] = useState<'list' | 'map'>('list');
+  const queryClient = useQueryClient();
+  const { key: historyKey } = useLocation();
+  const returnKey = ['work-orders-map-return', historyKey];
+  const [restored] = useState(() => queryClient.getQueryData<WorkOrdersMapReturn & { scrollY: number }>(returnKey));
+  const [view, setView] = useState<'list' | 'map'>(restored ? 'map' : 'list');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [urlParams] = useSearchParams();
   const urlSearch = urlParams.get('search') ?? '';
-  const [searchInput, setSearchInput] = useState(urlSearch);
-  const [search, setSearch] = useState(urlSearch);
+  const [searchInput, setSearchInput] = useState(restored?.filters.search ?? urlSearch);
+  const [search, setSearch] = useState(restored?.filters.search ?? urlSearch);
 
   // URL'deki arama değiştiğinde kutuyu güncelle.
   const [lastUrlSearch, setLastUrlSearch] = useState(urlSearch);
@@ -37,12 +42,18 @@ export default function WorkOrdersPage() {
     setLastUrlSearch(urlSearch);
     setSearchInput(urlSearch);
   }
-  const [status, setStatus] = useState<WorkOrderStatus[]>([]);
-  const [priority, setPriority] = useState<WorkOrderPriority>();
-  const [teamId, setTeamId] = useState<number>();
-  const [overdue, setOverdue] = useState(false);
+  const [status, setStatus] = useState<WorkOrderStatus[]>(restored?.filters.status ?? []);
+  const [priority, setPriority] = useState<WorkOrderPriority | undefined>(restored?.filters.priority);
+  const [teamId, setTeamId] = useState<number | undefined>(restored?.filters.teamId);
+  const [overdue, setOverdue] = useState(restored?.filters.overdue ?? false);
   const [sort, setSort] = useState<{ sortBy: SortBy; sortOrder: 'asc' | 'desc' }>({ sortBy: 'createdAt', sortOrder: 'desc' });
-  const [modalOpen, setModalOpen] = useState(false);
+  const [todayOnly, setTodayOnly] = useState(Boolean(restored?.filters.dueOn));
+  const [newOrder, setNewOrder] = useState<{ location?: WorkOrderLocation } | null>(null);
+  const today = dayjs().tz(ISTANBUL_TIME_ZONE).format('YYYY-MM-DD');
+
+  useLayoutEffect(() => {
+    if (restored) window.scrollTo({ top: restored.scrollY, behavior: 'instant' });
+  }, [restored]);
 
   useEffect(() => {
     const nextSearch = searchInput.trim();
@@ -61,6 +72,7 @@ export default function WorkOrdersPage() {
     priority,
     teamId,
     overdue: overdue || undefined,
+    dueOn: todayOnly ? today : undefined,
   };
   const params: ListWorkOrdersParams = { ...filters, ...sort, page, limit: pageSize };
 
@@ -72,12 +84,11 @@ export default function WorkOrdersPage() {
   });
 
   // ---- Özet (filtrelerden bağımsız) ----
-  const ACTIVE: WorkOrderStatus[] = ['OPEN', 'ASSIGNED', 'IN_PROGRESS'];
   const total = useQuery({ queryKey: ['work-orders', 'kpi', 'total'], queryFn: () => listWorkOrders({ limit: 1 }) });
-  const active = useQuery({ queryKey: ['work-orders', 'kpi', 'active'], queryFn: () => listWorkOrders({ limit: 1, status: ACTIVE }) });
+  const active = useQuery({ queryKey: ['work-orders', 'kpi', 'active'], queryFn: () => listWorkOrders({ limit: 1, status: ACTIVE_WORK_ORDER_STATUSES }) });
   const urgent = useQuery({
     queryKey: ['work-orders', 'kpi', 'urgent'],
-    queryFn: () => listWorkOrders({ limit: 1, status: ACTIVE, priority: 'URGENT' }),
+    queryFn: () => listWorkOrders({ limit: 1, status: ACTIVE_WORK_ORDER_STATUSES, priority: 'URGENT' }),
   });
   const overdueKpi = useQuery({ queryKey: ['work-orders', 'kpi', 'overdue'], queryFn: () => listWorkOrders({ limit: 1, overdue: true }) });
   const activeTeams = useQuery({ queryKey: ['teams', 'kpi', 'active'], queryFn: () => listTeams({ limit: 1, isActive: true }) });
@@ -224,9 +235,9 @@ export default function WorkOrdersPage() {
               value={status}
               onChange={withReset(setStatus)}
             />
-            <TeamSelect value={teamId} onChange={withReset(setTeamId)} placeholder="Tüm ekipler" style={{ width: 170 }} />
+            <TeamSelect aria-label="Ekip filtresi" value={teamId} onChange={withReset(setTeamId)} placeholder="Tüm ekipler" style={{ width: 170 }} />
             {canPlan && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)}>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrder({})}>
                 Yeni İş Emri
               </Button>
             )}
@@ -321,6 +332,15 @@ export default function WorkOrdersPage() {
         </Col>
       </Row>
 
+      {teamId !== undefined && (
+        <TeamFieldOverview
+          key={teamId}
+          teamId={teamId}
+          today={today}
+          onShowOpenOrders={() => withReset(setStatus)(ACTIVE_WORK_ORDER_STATUSES)}
+        />
+      )}
+
       <Card
         className="page-card dash-card"
         title={view === 'map' ? 'İş Emri Haritası' : data ? `İş Emri Listesi (${data.total})` : 'İş Emri Listesi'}
@@ -340,13 +360,25 @@ export default function WorkOrdersPage() {
               value={priority}
               onChange={withReset(setPriority)}
             />
+            <Checkbox checked={todayOnly} onChange={(e) => withReset(setTodayOnly)(e.target.checked)}>
+              Son tarihi bugün
+            </Checkbox>
             <Checkbox checked={overdue} onChange={(e) => withReset(setOverdue)(e.target.checked)}>
               Sadece gecikenler
             </Checkbox>
           </Space>
         }
       >
-        {view === 'map' ? <WorkOrdersMapView filters={filters} /> : (
+        {view === 'map' ? (
+          <WorkOrdersMapView
+            filters={filters}
+            restored={restored}
+            onCreateAt={canPlan ? (location) => setNewOrder({ location }) : undefined}
+            onOpenDetail={(snapshot) => {
+              queryClient.setQueryData(returnKey, { ...snapshot, scrollY: window.scrollY });
+            }}
+          />
+        ) : (
           <Table<WorkOrder>
             rowKey="id"
             scroll={{ x: 1000 }}
@@ -379,7 +411,14 @@ export default function WorkOrdersPage() {
         )}
       </Card>
 
-      {canPlan && <WorkOrderFormModal open={modalOpen} workOrder={null} onClose={() => setModalOpen(false)} />}
+      {canPlan && (
+        <WorkOrderFormModal
+          open={newOrder !== null}
+          workOrder={null}
+          initialLocation={newOrder?.location}
+          onClose={() => setNewOrder(null)}
+        />
+      )}
     </>
   );
 }

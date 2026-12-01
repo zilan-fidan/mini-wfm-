@@ -1,4 +1,11 @@
 import dayjs, { type Dayjs } from 'dayjs';
+import timezone from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+export const ISTANBUL_TIME_ZONE = 'Europe/Istanbul';
 
 // Backend saat dilimli ISO bekler: 2026-11-12T08:00:00+03:00
 export const toIso = (value: Dayjs) => value.format('YYYY-MM-DDTHH:mm:ssZ');
