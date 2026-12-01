@@ -59,6 +59,12 @@ export class WorkOrder {
   })
   dueAt: Date;
 
+  @Column({ type: 'double precision', nullable: true })
+  latitude: number | null;
+
+  @Column({ type: 'double precision', nullable: true })
+  longitude: number | null;
+
   // workOrderOverdue olayının yayınlandığı an; NULL = henüz yayınlanmadı.
   // dueAt ileri bir tarihe alınınca sıfırlanır, böylece yeni süre de geçerse tekrar bildirilir.
   @Column({

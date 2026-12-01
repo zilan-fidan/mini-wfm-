@@ -11,9 +11,10 @@ import type {
   WorkOrderHistoryItem,
 } from '../types/work-order';
 
-export async function listWorkOrders(params: ListWorkOrdersParams): Promise<PaginatedResponse<WorkOrder>> {
+export async function listWorkOrders(params: ListWorkOrdersParams, signal?: AbortSignal): Promise<PaginatedResponse<WorkOrder>> {
   const { data } = await http.get<PaginatedResponse<WorkOrder>>('/work-orders', {
     params,
+    signal,
     paramsSerializer: { indexes: null }, // status=OPEN&status=ASSIGNED
   });
   return data;

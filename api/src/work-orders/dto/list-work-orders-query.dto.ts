@@ -84,6 +84,16 @@ export class ListWorkOrdersQueryDto {
   @IsBoolean()
   overdue?: boolean;
 
+  @ApiPropertyOptional({ description: 'true ise yalnızca konumlu iş emirleri' })
+  @IsOptional()
+  @Transform(({ obj, key }) => {
+    const raw = obj[key];
+    if (raw === 'true' || raw === 'false') return raw === 'true';
+    return raw;
+  })
+  @IsBoolean()
+  hasLocation?: boolean;
+
   @ApiPropertyOptional({
     description: 'Sıralama alanı',
     enum: WorkOrderSortBy,

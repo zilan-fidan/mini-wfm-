@@ -12,12 +12,32 @@ import { Payload } from '@nestjs/microservices';
 import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
 
 
+function locationColumns(location: unknown) {
+  if (location === null) return { latitude: null, longitude: null };
+
+  if (typeof location === 'object' && location !== null) {
+    const { latitude, longitude } = location as Record<string, unknown>;
+    if (
+      typeof latitude === 'number' && latitude >= -90 && latitude <= 90 &&
+      typeof longitude === 'number' && longitude >= -180 && longitude <= 180
+    ) {
+      return { latitude, longitude };
+    }
+  }
+
+  throw new RpcException({
+    statusCode: HttpStatus.BAD_REQUEST,
+    message: 'Geçerli bir enlem ve boylam birlikte gönderilmelidir',
+  });
+}
+
 type CreateWorkOrderPayload = {
   title: string;
   description?: string | null;
   priority?: WorkOrderPriority;
   teamId?: number | null;
   dueAt: string;
+  location?: unknown;
 };
 type UpdateWorkOrderPayload = {
   id: number;
@@ -27,6 +47,7 @@ type UpdateWorkOrderPayload = {
     description?: string | null;
     priority?: WorkOrderPriority;
     dueAt?: string;
+    location?: unknown;
     status?: unknown;
     teamId?: unknown;
   };
@@ -135,6 +156,7 @@ export class WorkOrdersController {
       status: WorkOrderStatus.OPEN,
       teamId,
       dueAt,
+      ...(payload.location !== undefined && locationColumns(payload.location)),
       createdById: actor.id,
       version: 1,
     });
@@ -213,7 +235,9 @@ async updateWorkOrder(payload: UpdateWorkOrderPayload) {
     description?: string | null;
     priority?: WorkOrderPriority;
     dueAt?: Date;
-  } = {};
+    latitude?: number | null;
+    longitude?: number | null;
+  } = data.location === undefined ? {} : locationColumns(data.location);
 
   // 5. Başlık kontrolü
   if (data.title !== undefined) {

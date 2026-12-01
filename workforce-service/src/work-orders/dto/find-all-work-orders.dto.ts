@@ -7,6 +7,7 @@ export class FindAllWorkOrdersDto {
   priority?: string;
   teamId?: number;
   overdue?: boolean;
+  hasLocation?: boolean;
   sortBy?: string;
   sortOrder?: string;
 }

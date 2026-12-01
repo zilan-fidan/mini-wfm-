@@ -82,7 +82,7 @@ export class WorkOrdersController {
     summary: 'İş emrinin temel bilgilerini günceller',
     description:
       'Yetkili roller: ADMIN, PLANNER. ' +
-      'Yalnızca title, description, priority ve dueAt güncellenebilir.',
+      'Yalnızca title, description, priority dueAt ve location güncellenebilir.',
   })
   @ApiParam({ name: 'id',type: Number,example: 1,})
   @ApiOkResponse({ description: 'İş emri güncellendi',})
@@ -107,6 +107,7 @@ export class WorkOrdersController {
           priority: dto.priority,
         }),
         ...(dto.dueAt !== undefined && { dueAt: dto.dueAt }),
+        ...(dto.location !== undefined && { location: dto.location }),
       },
     });
   }

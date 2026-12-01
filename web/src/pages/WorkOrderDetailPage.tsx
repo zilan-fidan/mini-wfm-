@@ -10,6 +10,8 @@ import { useAuth } from '../auth/AuthContext';
 import PageHeader from '../components/PageHeader';
 import StatusChangeModal from '../components/StatusChangeModal';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
+import WorkOrderMap from '../components/WorkOrderMap';
+import { CircleMarker } from 'react-leaflet';
 import { OverdueBadge, PriorityBadge, StatusBadge } from '../components/WorkOrderTags';
 import { formatDateTime } from '../utils/date';
 import { availableTransitions, STATUS_LABELS, type Transition } from '../utils/work-order';
@@ -127,7 +129,17 @@ export default function WorkOrderDetailPage() {
                   <Descriptions.Item label="Açıklama" span={2}>
                     {wo.description || '-'}
                   </Descriptions.Item>
+                  <Descriptions.Item label="Saha konumu" span={2}>
+                    {wo.latitude != null && wo.longitude != null
+                      ? `${wo.latitude.toFixed(5)}, ${wo.longitude.toFixed(5)}`
+                      : 'Konum eklenmemiş'}
+                  </Descriptions.Item>
                 </Descriptions>
+                {wo.latitude != null && wo.longitude != null && (
+                  <WorkOrderMap compact points={[[wo.latitude, wo.longitude]]}>
+                    <CircleMarker center={[wo.latitude, wo.longitude]} radius={8} fillOpacity={0.9} />
+                  </WorkOrderMap>
+                )}
               </Card>
             </Col>
             <Col xs={24} lg={9}>

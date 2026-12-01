@@ -1,6 +1,6 @@
 import { ClockCircleOutlined, ExclamationCircleOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Card, Checkbox, Col, Empty, Flex, Input, Row, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Checkbox, Col, Empty, Flex, Input, Row, Segmented, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
@@ -13,6 +13,7 @@ import { useAuth } from '../auth/AuthContext';
 import PageHeader from '../components/PageHeader';
 import TeamSelect from '../components/TeamSelect';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
+import WorkOrdersMapView from '../components/WorkOrdersMapView';
 import { OverdueBadge, PriorityBadge, StatusBadge } from '../components/WorkOrderTags';
 import type { ListWorkOrdersParams, WorkOrder, WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
 import { formatDateTime } from '../utils/date';
@@ -22,6 +23,7 @@ type SortBy = NonNullable<ListWorkOrdersParams['sortBy']>;
 
 export default function WorkOrdersPage() {
   const { canPlan } = useAuth();
+  const [view, setView] = useState<'list' | 'map'>('list');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [urlParams] = useSearchParams();
@@ -53,21 +55,20 @@ export default function WorkOrdersPage() {
     return () => clearTimeout(timer);
   }, [searchInput, search]);
 
-  const params: ListWorkOrdersParams = {
-    page,
-    limit: pageSize,
+  const filters = {
     search: search || undefined,
     status: status.length ? status : undefined,
     priority,
     teamId,
     overdue: overdue || undefined,
-    ...sort,
   };
+  const params: ListWorkOrdersParams = { ...filters, ...sort, page, limit: pageSize };
 
   const { data, isFetching } = useQuery({
     queryKey: ['work-orders', params],
     queryFn: () => listWorkOrders(params),
     placeholderData: keepPreviousData,
+    enabled: view === 'list',
   });
 
   // ---- Özet (filtrelerden bağımsız) ----
@@ -322,9 +323,15 @@ export default function WorkOrdersPage() {
 
       <Card
         className="page-card dash-card"
-        title={data ? `İş Emri Listesi (${data.total})` : 'İş Emri Listesi'}
+        title={view === 'map' ? 'İş Emri Haritası' : data ? `İş Emri Listesi (${data.total})` : 'İş Emri Listesi'}
         extra={
           <Space wrap>
+            <Segmented
+              aria-label="İş emri görünümü"
+              value={view}
+              onChange={setView}
+              options={[{ label: 'Liste', value: 'list' }, { label: 'Harita', value: 'map' }]}
+            />
             <Select<WorkOrderPriority>
               allowClear
               placeholder="Tüm öncelikler"
@@ -339,35 +346,37 @@ export default function WorkOrdersPage() {
           </Space>
         }
       >
-        <Table<WorkOrder>
-          rowKey="id"
-          scroll={{ x: 1000 }}
-          columns={columns}
-          dataSource={data?.data}
-          loading={isFetching}
-          locale={{ emptyText: 'Kayıt bulunamadı' }}
-          rowClassName={(r) => (r.isOverdue ? 'row-overdue' : '')}
-          onChange={(_, __, sorter) => {
-            const s = sorter as SorterResult<WorkOrder>;
-            const field = s.column ? ((s.column as { dataIndex?: string }).dataIndex as SortBy) : 'createdAt';
-            setSort({ sortBy: field, sortOrder: s.order === 'ascend' ? 'asc' : 'desc' });
-          }}
-          pagination={{
-            current: page,
-            pageSize,
-            total: data?.total ?? 0,
-            showSizeChanger: true,
-            pageSizeOptions: [10, 20, 50],
-            onChange: (newPage, newPageSize) => {
-              if (newPageSize !== pageSize) {
-                setPageSize(newPageSize);
-                setPage(1);
-              } else {
-                setPage(newPage);
-              }
-            },
-          }}
-        />
+        {view === 'map' ? <WorkOrdersMapView filters={filters} /> : (
+          <Table<WorkOrder>
+            rowKey="id"
+            scroll={{ x: 1000 }}
+            columns={columns}
+            dataSource={data?.data}
+            loading={isFetching}
+            locale={{ emptyText: 'Kayıt bulunamadı' }}
+            rowClassName={(r) => (r.isOverdue ? 'row-overdue' : '')}
+            onChange={(_, __, sorter) => {
+              const s = sorter as SorterResult<WorkOrder>;
+              const field = s.column ? ((s.column as { dataIndex?: string }).dataIndex as SortBy) : 'createdAt';
+              setSort({ sortBy: field, sortOrder: s.order === 'ascend' ? 'asc' : 'desc' });
+            }}
+            pagination={{
+              current: page,
+              pageSize,
+              total: data?.total ?? 0,
+              showSizeChanger: true,
+              pageSizeOptions: [10, 20, 50],
+              onChange: (newPage, newPageSize) => {
+                if (newPageSize !== pageSize) {
+                  setPageSize(newPageSize);
+                  setPage(1);
+                } else {
+                  setPage(newPage);
+                }
+              },
+            }}
+          />
+        )}
       </Card>
 
       {canPlan && <WorkOrderFormModal open={modalOpen} workOrder={null} onClose={() => setModalOpen(false)} />}

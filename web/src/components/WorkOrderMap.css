@@ -1,0 +1,10 @@
+.work-order-map {
+  height: clamp(300px, 56vh, 560px);
+  width: 100%;
+  isolation: isolate;
+  border-radius: 8px;
+}
+
+.work-order-map--compact {
+  height: 230px;
+}

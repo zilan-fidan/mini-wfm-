@@ -80,6 +80,7 @@ async createWorkOrder(
       priority,
       teamId,
       overdue,
+      hasLocation,
       sortBy = 'createdAt',
       sortOrder = 'desc',
     } = query;
@@ -117,6 +118,10 @@ async createWorkOrder(
       qb.andWhere(IS_OVERDUE_SQL);
     }
 
+    if (hasLocation === true) {
+      qb.andWhere('wo.latitude IS NOT NULL');
+    }
+
     const total = await qb.getCount();
 
     // id ikinci sıralama: aynı değerli kayıtlar sayfalar arasında kaymaz.
@@ -133,6 +138,8 @@ async createWorkOrder(
       code: workOrder.code,
       title: workOrder.title,
       description: workOrder.description,
+      latitude: workOrder.latitude,
+      longitude: workOrder.longitude,
       status: workOrder.status,
       priority: workOrder.priority,
       dueAt: workOrder.dueAt,

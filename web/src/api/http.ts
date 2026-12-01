@@ -41,6 +41,8 @@ export const extractErrorDetails = (error: unknown): unknown[] => {
 http.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorResponse>) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
+
     const status = error.response?.status;
     const loginRequest = isLoginRequest(error.config?.url);
 

@@ -4,10 +4,11 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { createWorkOrder, updateWorkOrder } from '../api/work-orders.api';
-import type { WorkOrderDetail, WorkOrderPriority } from '../types/work-order';
+import type { WorkOrderDetail, WorkOrderLocation, WorkOrderPriority } from '../types/work-order';
 import { toIso } from '../utils/date';
 import { PRIORITY_OPTIONS } from '../utils/work-order';
 import TeamSelect from './TeamSelect';
+import WorkOrderLocationPicker from './WorkOrderLocationPicker';
 
 type FormValues = {
   title: string;
@@ -15,6 +16,7 @@ type FormValues = {
   priority: WorkOrderPriority;
   teamId?: number;
   dueAt: Dayjs;
+  location?: WorkOrderLocation | null;
 };
 
 type Props = {
@@ -37,6 +39,9 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
         description: workOrder.description ?? '',
         priority: workOrder.priority,
         dueAt: dayjs(workOrder.dueAt),
+        location: workOrder.latitude != null && workOrder.longitude != null
+          ? { latitude: workOrder.latitude, longitude: workOrder.longitude }
+          : null,
       });
     } else {
       form.resetFields();
@@ -52,13 +57,15 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
             title: values.title.trim(),
             description: values.description?.trim() ?? '',
             priority: values.priority,
-            dueAt: toIso(values.dueAt),
+            dueAt: values.dueAt.isSame(workOrder.dueAt) ? undefined : toIso(values.dueAt),
+            location: values.location,
           })
         : createWorkOrder({
             title: values.title.trim(),
             description: values.description?.trim() || undefined,
             priority: values.priority,
             teamId: values.teamId,
+            location: values.location,
             dueAt: toIso(values.dueAt),
           }),
     onSuccess: (saved) => {
@@ -104,6 +111,9 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
         )}
         <Form.Item label="Son tarih" name="dueAt" rules={[{ required: true, message: 'Son tarih seçin' }]}>
           <DatePicker showTime={{ format: 'HH:mm', minuteStep: 15 }} format="DD.MM.YYYY HH:mm" style={{ width: '100%' }} />
+        </Form.Item>
+        <Form.Item label="Saha konumu" name="location" style={{ marginBottom: 0 }}>
+          {open && <WorkOrderLocationPicker />}
         </Form.Item>
       </Form>
     </Modal>

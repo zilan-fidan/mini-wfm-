@@ -67,7 +67,7 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
 
     // Öncelikler karışık sırada eklenir
     await save({ code: 'IE-TEST-LOW', title: 'Trafo bakımı', priority: WorkOrderPriority.LOW, teamId: teamA.id, dueAt: past });
-    await save({ priority: WorkOrderPriority.URGENT, teamId: teamA.id, status: WorkOrderStatus.ASSIGNED, dueAt: past });
+    await save({ priority: WorkOrderPriority.URGENT, teamId: teamA.id, status: WorkOrderStatus.ASSIGNED, dueAt: past, latitude: 41, longitude: 29 });
     await save({ priority: WorkOrderPriority.MEDIUM, teamId: teamB.id });
     await save({ priority: WorkOrderPriority.HIGH, teamId: teamA.id, status: WorkOrderStatus.IN_PROGRESS });
     await save({ priority: WorkOrderPriority.LOW, title: 'Trafo kontrolü', teamId: teamA.id, dueAt: past });
@@ -81,6 +81,14 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
       await db.query(`DROP SCHEMA "${schema}" CASCADE`);
       await db.destroy();
     }
+  });
+
+  it('konum filtresini diğer liste filtreleriyle birleştirir', async () => {
+    const result = await service.findAllWorkOrders({ hasLocation: true, overdue: true, teamId: teamA.id });
+
+    expect(result.total).toBe(1);
+    expect(result.data[0]).toMatchObject({ code: 'IE-TEST-002', latitude: 41, longitude: 29 });
+    expect((await service.findAllWorkOrders({ hasLocation: true, teamId: teamB.id })).total).toBe(0);
   });
 
   it('varsayılan sıralama createdAt desc', async () => {
