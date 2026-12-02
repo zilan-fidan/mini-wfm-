@@ -103,7 +103,7 @@ export class WorkOrdersService {
         }]);
       }
 
-      return saved;
+      return manager.findOneByOrFail(WorkOrder, { id: saved.id });
     });
   }
 
@@ -157,7 +157,7 @@ export class WorkOrdersService {
     }
 
     if (hasLocation === true) {
-      qb.andWhere('wo.latitude IS NOT NULL');
+      qb.andWhere('wo.location IS NOT NULL');
     }
 
     if (dueOn) {
@@ -184,8 +184,8 @@ export class WorkOrdersService {
       code: workOrder.code,
       title: workOrder.title,
       description: workOrder.description,
-      latitude: workOrder.latitude,
-      longitude: workOrder.longitude,
+      location: workOrder.location,
+      address: workOrder.address,
       status: workOrder.status,
       priority: workOrder.priority,
       dueAt: workOrder.dueAt,

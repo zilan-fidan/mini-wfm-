@@ -1,3 +1,4 @@
+import { type Coordinates, pointTransformer } from '../../common/geo/point.transformer';
 import {Entity,PrimaryGeneratedColumn,Column, ManyToOne,JoinColumn, CreateDateColumn,UpdateDateColumn,Index, VersionColumn,} from 'typeorm';
 import { Team } from '../../teams/entities/team.entity';
 import { Account } from '../../account/entities/account.entity';
@@ -59,11 +60,18 @@ export class WorkOrder {
   })
   dueAt: Date;
 
-  @Column({ type: 'double precision', nullable: true })
-  latitude: number | null;
+  @Index('work_order_location_gist', { spatial: true })
+  @Column({
+    type: 'geography',
+    spatialFeatureType: 'Point',
+    srid: 4326,
+    nullable: true,
+    transformer: pointTransformer,
+  })
+  location: Coordinates | null;
 
-  @Column({ type: 'double precision', nullable: true })
-  longitude: number | null;
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  address: string | null;
 
   // workOrderOverdue olayının yayınlandığı an; NULL = henüz yayınlanmadı.
   // dueAt ileri bir tarihe alınınca sıfırlanır, böylece yeni süre de geçerse tekrar bildirilir.

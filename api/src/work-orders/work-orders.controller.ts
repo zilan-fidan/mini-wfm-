@@ -64,7 +64,7 @@ export class WorkOrdersController {
   @Get(':id')
   @ApiOperation({summary: 'İş emri detayını getirir', description: 'Yetkili roller: ADMIN, PLANNER, VIEWER',})
   @ApiParam({ name: 'id', type: Number,example: 1,})
-  @ApiOkResponse({description: 'İş emri bulundu',})
+  @ApiOkResponse({description: 'İş emri bulundu. location, {lat, lng} veya null döner.',})
   @ApiBadRequestResponse({ description: 'Geçersiz iş emri ID değeri',})
   @ApiNotFoundResponse({description: 'İş emri bulunamadı',})
   @ApiUnauthorizedResponse({ description: 'Token eksik veya geçersiz',})
@@ -83,7 +83,7 @@ export class WorkOrdersController {
     summary: 'İş emrinin temel bilgilerini günceller',
     description:
       'Yetkili roller: ADMIN, PLANNER. ' +
-      'Yalnızca title, description, priority dueAt ve location güncellenebilir.',
+      'Yalnızca title, description, priority, dueAt, location ve address güncellenebilir.',
   })
   @ApiParam({ name: 'id',type: Number,example: 1,})
   @ApiOkResponse({ description: 'İş emri güncellendi',})
@@ -109,6 +109,7 @@ export class WorkOrdersController {
         }),
         ...(dto.dueAt !== undefined && { dueAt: dto.dueAt }),
         ...(dto.location !== undefined && { location: dto.location }),
+        ...(dto.address !== undefined && { address: dto.address }),
       },
     });
   }

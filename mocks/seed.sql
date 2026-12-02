@@ -167,15 +167,17 @@ CROSS JOIN LATERAL (
 ) due;
 
 INSERT INTO workforce.work_order
-  (code,title,description,priority,status,team_id,due_at,version,created_by_id,created_at,updated_at,overdue_notified_at,latitude,longitude)
+  (code,title,description,priority,status,team_id,due_at,version,created_by_id,created_at,updated_at,overdue_notified_at,location)
 SELECT o.code,o.title,CASE WHEN o.k % 5 <> 0 THEN 'Saha kaydı ' || o.k || ' · Fotoğraf ve ölçüm sonuçları kontrol edilecek.' END,
        o.priority::workforce.work_order_priority_enum, last.status::workforce.work_order_status_enum,
        CASE WHEN last.status <> 'OPEN' THEN o.team_id END, o.due_at, cardinality(o.path),a.planner_id,
        o.opened_at,o.opened_at + (cardinality(o.path) - 1) * interval '2 hours',
        CASE WHEN o.k <> 15 AND o.due_at < now() AND last.status IN ('OPEN','ASSIGNED','IN_PROGRESS')
             THEN least(now(),o.due_at + interval '15 minutes') END,
-       CASE WHEN o.k % 5 <> 0 THEN site.latitude + (o.k / 6) * 0.003 END,
-       CASE WHEN o.k % 5 <> 0 THEN site.longitude - (o.k / 6) * 0.003 END
+       CASE WHEN o.k % 5 <> 0 THEN ST_SetSRID(ST_MakePoint(
+         site.longitude - (o.k / 6) * 0.003,
+         site.latitude + (o.k / 6) * 0.003
+       ), 4326)::geography END
 FROM demo_orders o CROSS JOIN demo_actors a
 JOIN (VALUES
   (0, 41.0369, 28.9850), -- Beyoğlu

@@ -34,8 +34,8 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
   const selectedTeamId = Form.useWatch('teamId', form);
   const open = transition !== null;
   const needsTeam = !!transition?.requiresTeam;
-  const point: LatLngTuple | null = workOrder.latitude != null && workOrder.longitude != null
-    ? [workOrder.latitude, workOrder.longitude]
+  const point: LatLngTuple | null = workOrder.location
+    ? [workOrder.location.lat, workOrder.location.lng]
     : null;
 
   useEffect(() => {

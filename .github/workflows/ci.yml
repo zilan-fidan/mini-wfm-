@@ -21,7 +21,7 @@ jobs:
           - app: web
           - app: api
           - app: workforce-service
-            postgres: postgres:16
+            postgres: postgis/postgis:16-3.7
           - app: notification-service
             postgres: postgres:16
 

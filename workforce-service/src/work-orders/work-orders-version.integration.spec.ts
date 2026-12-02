@@ -107,6 +107,32 @@ describe('İş emri optimistic locking (PostgreSQL entegrasyon)', () => {
     expect((await reload(wo.id)).version).toBe(3);
   });
 
+  it('konumu doğru sırada ve altı ondalıkla kaydeder, null ile kaldırır', async () => {
+    const wo = await createWorkOrder();
+    const taksim = await service.updateWorkOrder(wo.id, wo.version, {
+      location: { lat: 41.037, lng: 28.9857 },
+      address: 'Taksim Meydanı',
+    });
+    const [point] = await db.query(
+      `SELECT ST_AsText(location::geometry) AS point FROM "${schema}".work_order WHERE id = $1`,
+      [wo.id],
+    );
+    expect(point.point).toBe('POINT(28.9857 41.037)');
+    expect(taksim.location).toEqual({ lat: 41.037, lng: 28.9857 });
+
+    const rounded = await service.updateWorkOrder(wo.id, taksim.version, {
+      location: { lat: 41.12345678, lng: 29 },
+    });
+    expect(rounded.location).toEqual({ lat: 41.123457, lng: 29 });
+    expect(rounded.address).toBe('Taksim Meydanı');
+
+    await service.updateWorkOrder(wo.id, rounded.version, { location: null });
+    expect(await service.findOneWorkOrder(wo.id)).toMatchObject({
+      location: null,
+      address: 'Taksim Meydanı',
+    });
+  });
+
   it('eski version ile güncelleme 409 alır ve diğer planlamacının işini ezmez', async () => {
     const wo = await createWorkOrder();
 

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsObject, ValidateNested } from 'class-validator';
-import { WorkOrderLocationDto } from './work-order-location.dto';
+import { IsInTurkey, PointDto } from './point.dto';
 import {IsString,IsNotEmpty,MaxLength,IsOptional,IsEnum, IsInt, Min,IsISO8601,} from 'class-validator';
 import { Type } from 'class-transformer';
 import { WorkOrderPriority } from '../enums/work-order-priority.enum';
@@ -30,10 +30,17 @@ export class CreateWorkOrderDto {
   @IsISO8601({ strict: true, strictSeparator: true })
   dueAt: string;
 
-  @ApiPropertyOptional({ type: WorkOrderLocationDto, nullable: true })
+  @ApiPropertyOptional({ type: PointDto, nullable: true })
   @IsOptional()
   @IsObject()
+  @IsInTurkey()
   @ValidateNested()
-  @Type(() => WorkOrderLocationDto)
-  location?: WorkOrderLocationDto | null;
+  @Type(() => PointDto)
+  location?: PointDto | null;
+
+  @ApiPropertyOptional({ type: String, maxLength: 300, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  address?: string | null;
 }

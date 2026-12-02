@@ -10,10 +10,11 @@ import WorkOrderMap from './WorkOrderMap';
 type Props = {
   id?: string;
   value?: WorkOrderLocation | null;
+  onAddressSelect?: (address: string) => void;
   onChange?: (value: WorkOrderLocation | null) => void;
 };
 
-export default function WorkOrderLocationPicker({ id, value, onChange }: Props) {
+export default function WorkOrderLocationPicker({ id, value, onChange, onAddressSelect }: Props) {
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [tooShort, setTooShort] = useState(false);
@@ -26,7 +27,7 @@ export default function WorkOrderLocationPicker({ id, value, onChange }: Props) 
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const point: LatLngTuple | null = value ? [value.latitude, value.longitude] : null;
+  const point: LatLngTuple | null = value ? [value.lat, value.lng] : null;
 
   return (
     <Flex vertical gap={8}>
@@ -67,14 +68,15 @@ export default function WorkOrderLocationPicker({ id, value, onChange }: Props) 
                 bordered
                 style={{ maxHeight: 144, overflowY: 'auto' }}
                 dataSource={search.data}
-                renderItem={({ latitude, longitude, label }) => (
+                renderItem={({ lat, lng, label }) => (
                   <List.Item>
                     <Button
                       type="link"
                       style={{ padding: 0, whiteSpace: 'normal', height: 'auto', textAlign: 'start' }}
                       onClick={() => {
-                        onChange?.({ latitude, longitude });
-                        setFocusPoint([latitude, longitude]);
+                        onChange?.({ lat, lng });
+                        onAddressSelect?.(label);
+                        setFocusPoint([lat, lng]);
                         setInput(label);
                         setQuery('');
                       }}
@@ -96,7 +98,7 @@ export default function WorkOrderLocationPicker({ id, value, onChange }: Props) 
       </WorkOrderMap>
       <Flex justify="space-between" align="center" gap={8}>
         <Typography.Text type="secondary">
-          {value ? `${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)}` : 'Konumu seçmek için haritaya tıklayın.'}
+          {value ? `${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}` : 'Konumu seçmek için haritaya tıklayın.'}
         </Typography.Text>
         {point && <Button size="small" onClick={() => onChange?.(null)}>Konumu kaldır</Button>}
       </Flex>

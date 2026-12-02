@@ -16,6 +16,7 @@ export default new DataSource({
 
   migrations: [__dirname + '/migrations/*{.ts,.js}'],
 
+  installExtensions: false,
   synchronize: false,
 
   namingStrategy: new SnakeNamingStrategy(),

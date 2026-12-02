@@ -151,17 +151,20 @@ export default function WorkOrderDetailPage() {
                   <Descriptions.Item label="Açıklama" span={2}>
                     {wo.description || '-'}
                   </Descriptions.Item>
+                  <Descriptions.Item label="Adres" span={2}>
+                    {wo.address || '-'}
+                  </Descriptions.Item>
                   <Descriptions.Item label="Saha konumu" span={2}>
-                    {wo.latitude != null && wo.longitude != null
+                    {wo.location
                       ? (
                         <Space wrap>
-                          <span>{wo.latitude.toFixed(5)}, {wo.longitude.toFixed(5)}</span>
+                          <span>{wo.location.lat.toFixed(5)}, {wo.location.lng.toFixed(5)}</span>
                           <Button
                             size="small"
                             icon={<CompassOutlined />}
                             href={`https://www.google.com/maps/dir/?${new URLSearchParams({
                               api: '1',
-                              destination: `${wo.latitude},${wo.longitude}`,
+                              destination: `${wo.location.lat},${wo.location.lng}`,
                             })}`}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -173,9 +176,9 @@ export default function WorkOrderDetailPage() {
                       : 'Konum eklenmemiş'}
                   </Descriptions.Item>
                 </Descriptions>
-                {wo.latitude != null && wo.longitude != null && (
-                  <WorkOrderMap size="detail" points={[[wo.latitude, wo.longitude]]}>
-                    <CircleMarker center={[wo.latitude, wo.longitude]} radius={8} fillOpacity={0.9} />
+                {wo.location && (
+                  <WorkOrderMap size="detail" points={[[wo.location.lat, wo.location.lng]]}>
+                    <CircleMarker center={[wo.location.lat, wo.location.lng]} radius={8} fillOpacity={0.9} />
                   </WorkOrderMap>
                 )}
               </Card>

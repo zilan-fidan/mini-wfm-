@@ -1,5 +1,6 @@
 import { BadRequestException, Controller, Get, Query, ServiceUnavailableException } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { isInTurkey } from './dto/point.dto';
 import { Role, Roles } from '../auth/decorators/roles.decorator';
 
 type PhotonFeature = {
@@ -41,14 +42,13 @@ export class AddressSearchController {
       const { features } = await response.json() as { features: PhotonFeature[] };
       return features.flatMap(({ geometry, properties }) => {
         if (geometry?.type !== 'Point' || !geometry.coordinates || !properties) return [];
-        const [longitude, latitude] = geometry.coordinates;
-        if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
-            !Number.isFinite(longitude) || Math.abs(longitude) > 180) return [];
+        const [lng, lat] = geometry.coordinates;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || !isInTurkey({ lat, lng })) return [];
 
         const { name, street, housenumber, district, city, state, country } = properties;
         const streetAddress = [street, housenumber].filter(Boolean).join(' ');
         const label = [...new Set([name, streetAddress, district, city, state, country].filter(Boolean))].join(', ');
-        return label ? [{ latitude, longitude, label }] : [];
+        return label ? [{ lat, lng, label }] : [];
       });
     } catch {
       throw new ServiceUnavailableException('Adres arama servisine şu anda ulaşılamıyor.');

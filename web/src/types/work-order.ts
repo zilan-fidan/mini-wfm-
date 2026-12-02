@@ -2,7 +2,7 @@ import type { TeamSummary } from './workforce-user';
 
 export type WorkOrderStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type WorkOrderPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-export type WorkOrderLocation = { latitude: number; longitude: number };
+export type WorkOrderLocation = { lat: number; lng: number };
 
 // Liste satırı: ekip özeti ve gecikme bilgisiyle gelir
 export type WorkOrder = {
@@ -15,8 +15,8 @@ export type WorkOrder = {
   dueAt: string;
   createdAt: string;
   updatedAt: string;
-  latitude: number | null;
-  longitude: number | null;
+  location: WorkOrderLocation | null;
+  address: string | null;
   version: number; // iyimser kilit: güncellemede geri gönderilir
   team: TeamSummary | null;
   isOverdue: boolean;
@@ -50,6 +50,7 @@ export type CreateWorkOrderPayload = {
   teamId?: number;
   dueAt: string;
   location?: WorkOrderLocation | null;
+  address?: string | null;
 };
 
 export type UpdateWorkOrderPayload = {
@@ -59,6 +60,7 @@ export type UpdateWorkOrderPayload = {
   priority?: WorkOrderPriority;
   dueAt?: string;
   location?: WorkOrderLocation | null;
+  address?: string | null;
 };
 
 export type ChangeStatusPayload = {

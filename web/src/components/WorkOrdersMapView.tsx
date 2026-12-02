@@ -59,7 +59,7 @@ export default function WorkOrdersMapView({ filters, restored, onOpenDetail, onC
   });
 
   const groupIds = openGroup && (!data || data.some((order) =>
-    openGroup.has(order.id) && order.latitude != null && order.longitude != null))
+    openGroup.has(order.id) && order.location != null))
     ? openGroup
     : undefined;
   const showGroup = useCallback((ids: number[]) => {
@@ -69,8 +69,8 @@ export default function WorkOrdersMapView({ filters, restored, onOpenDetail, onC
   }, []);
 
   const markers = useMemo(() => (data ?? []).flatMap((order) => {
-    if ((groupIds && !groupIds.has(order.id)) || order.latitude == null || order.longitude == null) return [];
-    const point: LatLngTuple = [order.latitude, order.longitude];
+    if ((groupIds && !groupIds.has(order.id)) || order.location == null) return [];
+    const point: LatLngTuple = [order.location.lat, order.location.lng];
     return [{ order, point }];
   }), [data, groupIds]);
   const points = useMemo(() => markers.map(({ point }) => point), [markers]);

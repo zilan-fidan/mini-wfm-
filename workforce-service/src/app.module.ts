@@ -43,6 +43,7 @@ import { ReportsModule } from './reports/reports.module';
 
         autoLoadEntities: true,
 
+        installExtensions: false,
         synchronize: false,
 
         namingStrategy: new SnakeNamingStrategy(),

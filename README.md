@@ -294,6 +294,19 @@ Arayüzden şu senaryo ile bütün akış denenebilir:
 
 Tablolar `workforce` şemasında tutulur ve TypeORM migration'ları ile oluşturulur. `workforce-service` açılırken bekleyen migration'ları otomatik uygular (`migrationsRun: true`).
 
+PostGIS'e geçmeden önce mevcut veritabanını yedekleyin. PostgreSQL ana sürümü 16 ve
+`mini_wfm_postgres_data` volume'u aynı kalır.
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres -Fc mini_wfm > mini_wfm-before-postgis.dump
+docker compose up -d postgres
+```
+
+Sonraki `workforce-service` açılışında PostGIS ve konum migration'ları uygulanır.
+Geri alırken önce konum migration'ını, ardından extension migration'ını geri alın.
+Konum migration'ı koordinatları eski kolonlara taşır. `address` kolonu kaldırıldığı
+için geçişten sonra girilen adresleri saklamak gerekiyorsa geri almadan önce ayrıca yedekleyin.
+
 Entity değiştirildiğinde yeni migration üretmek ve yönetmek için (`workforce-service` klasöründe, veritabanı açıkken):
 
 ```bash

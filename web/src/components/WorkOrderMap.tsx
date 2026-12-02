@@ -65,7 +65,7 @@ function LocationClicks({
   const map = useMapEvents({
     click: ({ latlng }) => {
       const { lat, lng } = latlng.wrap();
-      onChange({ latitude: lat, longitude: lng });
+      onChange({ lat, lng });
     },
   });
 

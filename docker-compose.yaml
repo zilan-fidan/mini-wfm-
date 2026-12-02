@@ -16,7 +16,8 @@ x-db-env: &db-env
 
 services:
   postgres:
-    image: postgres:16
+    image: postgis/postgis:16-3.7
+    platform: linux/amd64
     container_name: mini-wfm-postgres
 
     environment:
