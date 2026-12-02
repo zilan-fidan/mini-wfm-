@@ -279,6 +279,26 @@ boyunca kullanılabilir.
 
 Yerel ortamda ekranları örnek kayıtlarla denemek için [demo veri setini ve senaryo rehberini](mocks/README.md) kullanın.
 
+Haritayı, ana sayfayı ve listeleri daha fazla iş emriyle denemek için PostGIS'li
+yerel veritabanında migration'ları uygulayın. En az bir aktif yönetici veya
+planlayıcı hesabı ve bir aktif ekip gerekir.
+
+```bash
+cd workforce-service
+pnpm migration:run
+pnpm seed:demo
+pnpm seed:demo --reset --count 500
+```
+
+`pnpm seed:demo` varsayılan olarak 2.000 yeni iş emri ekler. `--count` bu
+sayıyı değiştirir. `--reset` önce bu komutun önceki çalıştırmalarında eklediği
+iş emirlerini siler, ardından yeni kayıtları ekler. Elle girilen iş emirleri
+ve `mocks/seed.sql` kayıtları korunur.
+
+DBeaver'da toplam iş emri sayısını `workforce.work_order` tablosundan,
+bu komutun ürettiği kayıt sayısını `workforce.demo_work_order` tablosundan
+kontrol edebilirsiniz.
+
 ## Uçtan uca deneme
 
 Arayüzden şu senaryo ile bütün akış denenebilir:
