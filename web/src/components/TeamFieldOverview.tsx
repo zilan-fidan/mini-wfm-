@@ -12,10 +12,13 @@ import { StatusBadge } from './WorkOrderTags';
 type Props = {
   teamId: number;
   today: string;
-  onShowOpenOrders: () => void;
+  onShowOpenOrders?: () => void;
+  context?: 'assignment';
 };
 
-export default function TeamFieldOverview({ teamId, today, onShowOpenOrders }: Props) {
+export default function TeamFieldOverview({ teamId, today, onShowOpenOrders, context }: Props) {
+  const schedulingAssignment = context === 'assignment';
+  const orderLabel = schedulingAssignment ? 'Atanmış ve devam eden işler' : 'Açık işler';
   const tomorrow = dayjs.utc(today).add(1, 'day').format('YYYY-MM-DD');
   const shiftParams = {
     teamId,
@@ -24,7 +27,7 @@ export default function TeamFieldOverview({ teamId, today, onShowOpenOrders }: P
   };
   const workOrderParams = {
     teamId,
-    status: ACTIVE_WORK_ORDER_STATUSES,
+    status: schedulingAssignment ? ACTIVE_WORK_ORDER_STATUSES.filter((status) => status !== 'OPEN') : ACTIVE_WORK_ORDER_STATUSES,
     sortBy: 'dueAt',
     sortOrder: 'asc',
     limit: 5,
@@ -45,29 +48,33 @@ export default function TeamFieldOverview({ teamId, today, onShowOpenOrders }: P
   return (
     <Card
       className="page-card dash-card"
-      title={team.data ? `${team.data.name} · Saha görünümü` : 'Ekip saha görünümü'}
+      title={team.data
+        ? `${team.data.name} · ${schedulingAssignment ? 'İş yükü ve vardiyalar' : 'Saha görünümü'}`
+        : 'Ekip iş yükü ve vardiyalar'}
       style={{ marginBottom: 16 }}
     >
       <Row gutter={[20, 16]}>
         <Col xs={24} lg={12}>
           <Flex justify="space-between" align="center" wrap gap={8}>
             <Typography.Text strong>
-              Açık işler{workOrders.data ? ` (${workOrders.data.total})` : ''}
+              {orderLabel}{workOrders.data ? ` (${workOrders.data.total})` : ''}
             </Typography.Text>
-            {Boolean(workOrders.data?.total) && (
+            {onShowOpenOrders && Boolean(workOrders.data?.total) && (
               <Button size="small" onClick={onShowOpenOrders}>Açık işleri filtrele</Button>
             )}
           </Flex>
-          {workOrders.isError ? <Alert type="error" message="Açık işler yüklenemedi." /> : (
+          {workOrders.isError ? <Alert type="error" message={`${orderLabel} yüklenemedi.`} /> : (
             <Spin spinning={workOrders.isPending}>
               <List
                 size="small"
                 dataSource={workOrders.data?.data ?? []}
-                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Açık iş emri yok" /> }}
+                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={schedulingAssignment ? 'Atanmış veya devam eden iş yok' : 'Açık iş emri yok'} /> }}
                 renderItem={(order) => (
                   <List.Item>
                     <Flex wrap align="center" gap={8}>
-                      <Link to={`/work-orders/${order.id}`}>{order.code} · {order.title}</Link>
+                      {schedulingAssignment
+                        ? <span>{order.code} · {order.title}</span>
+                        : <Link to={`/work-orders/${order.id}`}>{order.code} · {order.title}</Link>}
                       <StatusBadge status={order.status} />
                     </Flex>
                   </List.Item>
@@ -88,9 +95,13 @@ export default function TeamFieldOverview({ teamId, today, onShowOpenOrders }: P
                 renderItem={(shift) => (
                   <List.Item>
                     <Flex wrap align="center" gap={8}>
-                      <Link to={`/workforce-users/${shift.workforceUserId}`}>
-                        {shift.workforceUser.firstname} {shift.workforceUser.lastname}
-                      </Link>
+                      {schedulingAssignment ? (
+                        <span>{shift.workforceUser.firstname} {shift.workforceUser.lastname}</span>
+                      ) : (
+                        <Link to={`/workforce-users/${shift.workforceUserId}`}>
+                          {shift.workforceUser.firstname} {shift.workforceUser.lastname}
+                        </Link>
+                      )}
                       <Typography.Text type="secondary">
                         {dayjs(shift.startAt).tz(ISTANBUL_TIME_ZONE).format('DD.MM HH:mm')}
                         {' – '}

@@ -36,8 +36,8 @@ export async function getWorkOrderHistory(id: number | string): Promise<WorkOrde
   return data;
 }
 
-export async function getTeamSuggestions(id: number | string): Promise<TeamSuggestions> {
-  const { data } = await http.get<TeamSuggestions>(`/work-orders/${id}/team-suggestions`);
+export async function getTeamSuggestions(id: number | string, signal?: AbortSignal): Promise<TeamSuggestions> {
+  const { data } = await http.get<TeamSuggestions>(`/work-orders/${id}/team-suggestions`, { signal });
   return data;
 }
 

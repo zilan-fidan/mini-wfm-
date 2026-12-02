@@ -1,15 +1,21 @@
 import { BulbOutlined, CheckCircleFilled } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Empty, Flex, Form, Input, Modal, Skeleton, Tag, Tooltip, Typography, message } from 'antd';
+import dayjs from 'dayjs';
+import { CircleMarker } from 'react-leaflet';
+import type { LatLngTuple } from 'leaflet';
 import { useEffect } from 'react';
 import { changeWorkOrderStatus, getTeamSuggestions } from '../api/work-orders.api';
 import type { ScoreCriterion, WorkOrderDetail } from '../types/work-order';
+import { ISTANBUL_TIME_ZONE } from '../utils/date';
 import { STATUS_LABELS, type Transition } from '../utils/work-order';
 import TeamSelect from './TeamSelect';
+import TeamFieldOverview from './TeamFieldOverview';
+import WorkOrderMap from './WorkOrderMap';
 import './StatusChangeModal.css';
 
 const CRITERION_LABELS: Record<ScoreCriterion, string> = {
-  capacityHours: 'Kapasite (sa)',
+  capacityHours: 'Son tarihe kadar kapasite (sa)',
   openWorkOrders: 'Açık iş',
   overdueWorkOrders: 'Geciken iş',
 };
@@ -28,6 +34,9 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
   const selectedTeamId = Form.useWatch('teamId', form);
   const open = transition !== null;
   const needsTeam = !!transition?.requiresTeam;
+  const point: LatLngTuple | null = workOrder.latitude != null && workOrder.longitude != null
+    ? [workOrder.latitude, workOrder.longitude]
+    : null;
 
   useEffect(() => {
     if (!open) return;
@@ -35,11 +44,13 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
     if (needsTeam && workOrder.teamId != null) form.setFieldValue('teamId', workOrder.teamId);
   }, [open, needsTeam, workOrder.teamId, form]);
 
+  const suggestionKey = ['work-orders', 'suggestions', workOrder.id] as const;
+
   // Ekip ataması sırasında en uygun ekipler önerilir
   const { data: suggestions, isFetching: loadingSuggestions } = useQuery({
-    queryKey: ['work-orders', 'suggestions', workOrder.id],
-    queryFn: () => getTeamSuggestions(workOrder.id),
-    enabled: open && needsTeam,
+    queryKey: suggestionKey,
+    queryFn: ({ signal }) => getTeamSuggestions(workOrder.id, signal),
+    enabled: open && needsTeam && workOrder.status === 'OPEN',
   });
 
   const mutation = useMutation({
@@ -50,10 +61,17 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
         teamId: values.teamId,
         reason: values.reason?.trim() || undefined,
       }),
+    onMutate: async () => {
+      if (needsTeam) await queryClient.cancelQueries({ queryKey: suggestionKey, exact: true });
+    },
     onSuccess: (updated) => {
       message.success(`Durum: ${STATUS_LABELS[updated.status]}`);
-      queryClient.invalidateQueries({ queryKey: ['work-orders'] });
       onClose();
+      void queryClient.invalidateQueries({
+        queryKey: ['work-orders'],
+        predicate: ({ queryKey }) => queryKey[1] !== 'suggestions',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['work-orders', 'suggestions'], refetchType: 'none' });
     },
   });
 
@@ -67,7 +85,9 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
       confirmLoading={mutation.isPending}
       onCancel={onClose}
       onOk={() => form.submit()}
-      width={needsTeam ? 640 : 480}
+      width={needsTeam ? 760 : 480}
+      centered={needsTeam}
+      styles={needsTeam ? { body: { maxHeight: 'calc(100dvh - 160px)', overflowY: 'auto' } } : undefined}
       destroyOnHidden
     >
       {transition && (
@@ -139,6 +159,28 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
             <Form.Item label="Atanacak ekip" name="teamId" rules={[{ required: true, message: 'Ekip seçin' }]}>
               <TeamSelect onlyActive />
             </Form.Item>
+            {open && (
+              <Flex vertical gap={12}>
+                <Flex vertical gap={6}>
+                  <Typography.Text strong>Saha konumu</Typography.Text>
+                  {point ? (
+                    <WorkOrderMap size="compact" points={[point]}>
+                      <CircleMarker center={point} radius={8} fillOpacity={0.9} />
+                    </WorkOrderMap>
+                  ) : (
+                    <Typography.Text type="secondary">Bu iş emrine konum eklenmemiş.</Typography.Text>
+                  )}
+                </Flex>
+                {selectedTeamId != null && (
+                  <TeamFieldOverview
+                    key={selectedTeamId}
+                    teamId={selectedTeamId}
+                    today={dayjs().tz(ISTANBUL_TIME_ZONE).format('YYYY-MM-DD')}
+                    context="assignment"
+                  />
+                )}
+              </Flex>
+            )}
           </>
         )}
 
