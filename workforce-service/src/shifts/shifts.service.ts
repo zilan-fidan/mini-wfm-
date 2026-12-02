@@ -42,8 +42,8 @@ export type CreateTeamShiftsPayload = {
 export type ListShiftsQuery = {
   from: string;
   to: string;
-  workforceUserId?: number;
-  teamId?: number;
+  workforceUserId?: number | number[];
+  teamId?: number | number[];
 };
 
 // Vardiya iş mantığını (oluşturma, listeleme, güncelleme, silme, çakışma kontrolü) yöneten servis.
@@ -159,12 +159,14 @@ export class ShiftsService {
     const from = new Date(filters.from);
     const to = new Date(filters.to);
     const duration = to.getTime() - from.getTime();
+    const workforceUserIds = [filters.workforceUserId].flat().filter((id) => id !== undefined);
+    const teamIds = [filters.teamId].flat().filter((id) => id !== undefined);
     if (
       !isISO8601(filters.from, { strict: true, strictSeparator: true }) ||
       !isISO8601(filters.to, { strict: true, strictSeparator: true }) ||
       !Number.isFinite(duration) || duration <= 0 || duration > 31 * 86400000 ||
-      [filters.workforceUserId, filters.teamId].some(
-        (id) => id !== undefined && (!Number.isInteger(id) || id <= 0),
+      [...workforceUserIds, ...teamIds].some(
+        (id) => !Number.isInteger(id) || id <= 0,
       )
     ) {
       throw new RpcException({ statusCode: 400, message: 'Geçersiz filtre; tarih aralığı pozitif olmalı ve 31 günü aşmamalıdır' });
@@ -181,11 +183,11 @@ export class ShiftsService {
       .addOrderBy('shift.id', 'ASC');
 
     // Opsiyonel filtreler sorguya eklenir.
-    if (filters.workforceUserId !== undefined) {
-      query.andWhere('shift.workforceUserId = :workforceUserId', { workforceUserId: filters.workforceUserId });
+    if (workforceUserIds.length) {
+      query.andWhere('shift.workforceUserId IN (:...workforceUserIds)', { workforceUserIds });
     }
-    if (filters.teamId !== undefined) {
-      query.andWhere('person.teamId = :teamId', { teamId: filters.teamId });
+    if (teamIds.length) {
+      query.andWhere('person.teamId IN (:...teamIds)', { teamIds });
     }
     return query.getMany();
   }

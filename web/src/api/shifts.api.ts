@@ -9,7 +9,7 @@ import type {
 } from '../types/shift';
 
 export async function listShifts(params: ListShiftsParams): Promise<Shift[]> {
-  const { data } = await http.get<Shift[]>('/shifts', { params });
+  const { data } = await http.get<Shift[]>('/shifts', { params, paramsSerializer: { indexes: null } });
   return data;
 }
 

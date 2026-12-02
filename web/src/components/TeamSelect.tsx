@@ -2,12 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Select, type SelectProps } from 'antd';
 import { listTeams } from '../api/teams.api';
 
-type Props = Omit<SelectProps<number>, 'options' | 'loading'> & {
+type Props<Value extends number | number[]> = Omit<SelectProps<Value>, 'options' | 'loading'> & {
   onlyActive?: boolean;
 };
 
 // Ekip seçimi; ekip sayısı az olduğu için ilk 100 kayıt yüklenip istemcide aranır
-export default function TeamSelect({ onlyActive, ...rest }: Props) {
+export default function TeamSelect<Value extends number | number[] = number>({ onlyActive, ...rest }: Props<Value>) {
   const { data, isFetching } = useQuery({
     queryKey: ['teams', 'options', { onlyActive }],
     queryFn: () => listTeams({ limit: 100, isActive: onlyActive ? true : undefined }),
@@ -15,7 +15,7 @@ export default function TeamSelect({ onlyActive, ...rest }: Props) {
   });
 
   return (
-    <Select<number>
+    <Select<Value>
       showSearch
       allowClear
       placeholder="Ekip seçin"

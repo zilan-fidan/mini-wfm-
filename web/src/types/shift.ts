@@ -20,8 +20,8 @@ export type Shift = {
 export type ListShiftsParams = {
   from: string; // ISO 8601, saat dilimi içerir
   to: string; // hariç; aralık en fazla 31 gün
-  workforceUserId?: number;
-  teamId?: number;
+  workforceUserId?: number | number[];
+  teamId?: number | number[];
 };
 
 export type ShiftPayload = {

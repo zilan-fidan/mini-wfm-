@@ -22,6 +22,10 @@ import { ACTIVE_WORK_ORDER_STATUSES, PRIORITY_OPTIONS, STATUS_OPTIONS } from '..
 
 type SortBy = NonNullable<ListWorkOrdersParams['sortBy']>;
 
+function restoreSelection<T>(value: T | T[] | undefined): T[] {
+  return value === undefined ? [] : Array.isArray(value) ? value : [value];
+}
+
 export default function WorkOrdersPage() {
   const { canPlan } = useAuth();
   const queryClient = useQueryClient();
@@ -43,8 +47,9 @@ export default function WorkOrdersPage() {
     setSearchInput(urlSearch);
   }
   const [status, setStatus] = useState<WorkOrderStatus[]>(restored?.filters.status ?? []);
-  const [priority, setPriority] = useState<WorkOrderPriority | undefined>(restored?.filters.priority);
-  const [teamId, setTeamId] = useState<number | undefined>(restored?.filters.teamId);
+  const [priorities, setPriorities] = useState(() => restoreSelection(restored?.filters.priority));
+  const [teamIds, setTeamIds] = useState(() => restoreSelection(restored?.filters.teamId));
+  const selectedTeamId = teamIds.length === 1 ? teamIds[0] : undefined;
   const [overdue, setOverdue] = useState(restored?.filters.overdue ?? false);
   const [sort, setSort] = useState<{ sortBy: SortBy; sortOrder: 'asc' | 'desc' }>({ sortBy: 'createdAt', sortOrder: 'desc' });
   const [todayOnly, setTodayOnly] = useState(Boolean(restored?.filters.dueOn));
@@ -69,8 +74,8 @@ export default function WorkOrdersPage() {
   const filters = {
     search: search || undefined,
     status: status.length ? status : undefined,
-    priority,
-    teamId,
+    priority: priorities.length ? priorities : undefined,
+    teamId: teamIds.length ? teamIds : undefined,
     overdue: overdue || undefined,
     dueOn: todayOnly ? today : undefined,
   };
@@ -214,34 +219,11 @@ export default function WorkOrdersPage() {
       <PageHeader
         title="İş Emirleri"
         extra={
-          <Space wrap style={{ marginInlineStart: 'auto' }}>
-            <Input
-              allowClear
-              prefix={<SearchOutlined style={{ color: '#8a8fa8' }} />}
-              aria-label="İş emri ara"
-              placeholder="Kod veya başlık ara..."
-              style={{ width: 200 }}
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onPressEnter={() => withReset(setSearch)(searchInput.trim())}
-            />
-            <Select<WorkOrderStatus[]>
-              mode="multiple"
-              allowClear
-              placeholder="Tüm durumlar"
-              maxTagCount="responsive"
-              style={{ width: 190 }}
-              options={STATUS_OPTIONS}
-              value={status}
-              onChange={withReset(setStatus)}
-            />
-            <TeamSelect aria-label="Ekip filtresi" value={teamId} onChange={withReset(setTeamId)} placeholder="Tüm ekipler" style={{ width: 170 }} />
-            {canPlan && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrder({})}>
-                Yeni İş Emri
-              </Button>
-            )}
-          </Space>
+          canPlan && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrder({})}>
+              Yeni İş Emri
+            </Button>
+          )
         }
       />
 
@@ -332,10 +314,10 @@ export default function WorkOrdersPage() {
         </Col>
       </Row>
 
-      {teamId !== undefined && (
+      {selectedTeamId !== undefined && (
         <TeamFieldOverview
-          key={teamId}
-          teamId={teamId}
+          key={selectedTeamId}
+          teamId={selectedTeamId}
           today={today}
           onShowOpenOrders={() => withReset(setStatus)(ACTIVE_WORK_ORDER_STATUSES)}
         />
@@ -352,23 +334,58 @@ export default function WorkOrdersPage() {
               onChange={setView}
               options={[{ label: 'Liste', value: 'list' }, { label: 'Harita', value: 'map' }]}
             />
-            <Select<WorkOrderPriority>
-              allowClear
-              placeholder="Tüm öncelikler"
-              style={{ width: 150 }}
-              options={PRIORITY_OPTIONS}
-              value={priority}
-              onChange={withReset(setPriority)}
-            />
-            <Checkbox checked={todayOnly} onChange={(e) => withReset(setTodayOnly)(e.target.checked)}>
-              Son tarihi bugün
-            </Checkbox>
-            <Checkbox checked={overdue} onChange={(e) => withReset(setOverdue)(e.target.checked)}>
-              Sadece gecikenler
-            </Checkbox>
           </Space>
         }
       >
+        <Space wrap role="group" aria-label="İş emri filtreleri" style={{ marginBottom: 16 }}>
+          <Input
+            allowClear
+            prefix={<SearchOutlined style={{ color: '#8a8fa8' }} />}
+            aria-label="İş emri ara"
+            placeholder="Kod veya başlık ara..."
+            style={{ width: 200 }}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onPressEnter={() => withReset(setSearch)(searchInput.trim())}
+          />
+          <Select<WorkOrderStatus[]>
+            aria-label="Durum filtresi"
+            mode="multiple"
+            allowClear
+            placeholder="Tüm durumlar"
+            maxTagCount="responsive"
+            style={{ width: 190 }}
+            options={STATUS_OPTIONS}
+            value={status}
+            onChange={withReset(setStatus)}
+          />
+          <TeamSelect<number[]>
+            aria-label="Ekip filtresi"
+            mode="multiple"
+            maxTagCount="responsive"
+            value={teamIds}
+            onChange={withReset(setTeamIds)}
+            placeholder="Tüm ekipler"
+            style={{ width: 190 }}
+          />
+          <Select<WorkOrderPriority[]>
+            aria-label="Öncelik filtresi"
+            mode="multiple"
+            maxTagCount="responsive"
+            allowClear
+            placeholder="Tüm öncelikler"
+            style={{ width: 150 }}
+            options={PRIORITY_OPTIONS}
+            value={priorities}
+            onChange={withReset(setPriorities)}
+          />
+          <Checkbox checked={todayOnly} onChange={(e) => withReset(setTodayOnly)(e.target.checked)}>
+            Son tarihi bugün
+          </Checkbox>
+          <Checkbox checked={overdue} onChange={(e) => withReset(setOverdue)(e.target.checked)}>
+            Sadece gecikenler
+          </Checkbox>
+        </Space>
         {view === 'map' ? (
           <WorkOrdersMapView
             filters={filters}

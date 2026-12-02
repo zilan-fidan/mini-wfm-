@@ -144,12 +144,14 @@ export class WorkOrdersService {
       qb.andWhere('wo.status IN (:...status)', { status });
     }
 
-    if (priority) {
-      qb.andWhere('wo.priority = :priority', { priority });
+    const priorities = Array.isArray(priority) ? priority : priority ? [priority] : [];
+    if (priorities.length) {
+      qb.andWhere('wo.priority IN (:...priorities)', { priorities });
     }
 
-    if (teamId) {
-      qb.andWhere('wo.teamId = :teamId', { teamId });
+    const teamIds = Array.isArray(teamId) ? teamId : teamId ? [teamId] : [];
+    if (teamIds.length) {
+      qb.andWhere('wo.teamId IN (:...teamIds)', { teamIds });
     }
 
     if (overdue === true) {

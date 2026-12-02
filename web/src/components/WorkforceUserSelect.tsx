@@ -3,14 +3,14 @@ import { Select, type SelectProps } from 'antd';
 import { useEffect, useState } from 'react';
 import { listWorkforceUsers } from '../api/workforce-users.api';
 
-type Props = Omit<SelectProps<number>, 'options' | 'loading' | 'onSearch' | 'filterOption'> & {
+type Props<Value extends number | number[]> = Omit<SelectProps<Value>, 'options' | 'loading' | 'onSearch' | 'filterOption'> & {
   onlyActive?: boolean;
   // Düzenlemede seçili personel arama sonuçlarında yoksa adı yine görünsün
   initialOption?: { value: number; label: string };
 };
 
 // Personel seçimi; arama sunucuda yapılır
-export default function WorkforceUserSelect({ onlyActive, initialOption, ...rest }: Props) {
+export default function WorkforceUserSelect<Value extends number | number[] = number>({ onlyActive, initialOption, ...rest }: Props<Value>) {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
 
@@ -26,7 +26,7 @@ export default function WorkforceUserSelect({ onlyActive, initialOption, ...rest
   });
 
   return (
-    <Select<number>
+    <Select<Value>
       showSearch
       allowClear
       placeholder="Personel arayın"

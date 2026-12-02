@@ -4,8 +4,8 @@ export class FindAllWorkOrdersDto {
   limit?: number;
   search?: string;
   status?: string[];
-  priority?: string;
-  teamId?: number;
+  priority?: string | string[];
+  teamId?: number | number[];
   overdue?: boolean;
   hasLocation?: boolean;
   dueOn?: string;

@@ -11,17 +11,17 @@ export class ListShiftsDto {
   @IsISO8601({ strict: true, strictSeparator: true })
   to: string;
 
-  @ApiPropertyOptional({ type: Number, minimum: 1 })
+  @ApiPropertyOptional({ type: Number, isArray: true, minimum: 1 })
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  workforceUserId?: number;
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  workforceUserId?: number | number[];
 
-  @ApiPropertyOptional({ type: Number, minimum: 1 })
+  @ApiPropertyOptional({ type: Number, isArray: true, minimum: 1 })
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  teamId?: number;
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  teamId?: number | number[];
 }

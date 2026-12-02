@@ -34,8 +34,8 @@ export type ListWorkOrdersParams = {
   limit?: number;
   search?: string;
   status?: WorkOrderStatus[];
-  priority?: WorkOrderPriority;
-  teamId?: number;
+  priority?: WorkOrderPriority | WorkOrderPriority[];
+  teamId?: number | number[];
   overdue?: boolean;
   hasLocation?: boolean;
   dueOn?: string;

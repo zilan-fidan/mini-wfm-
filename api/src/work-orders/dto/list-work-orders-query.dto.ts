@@ -57,17 +57,19 @@ export class ListWorkOrdersQueryDto {
   @IsEnum(WorkOrderStatus, { each: true })
   status?: WorkOrderStatus[];
 
-  @ApiPropertyOptional({ description: 'Önceliğe göre filtre', enum: WorkOrderPriority })
+  @ApiPropertyOptional({ description: 'Bir veya birden fazla öncelik', enum: WorkOrderPriority, isArray: true })
   @IsOptional()
-  @IsEnum(WorkOrderPriority)
-  priority?: WorkOrderPriority;
+  @Transform(({ value }) => (Array.isArray(value) ? value : [value]))
+  @IsEnum(WorkOrderPriority, { each: true })
+  priority?: WorkOrderPriority[];
 
-  @ApiPropertyOptional({ description: 'Ekibe göre filtre', minimum: 1 })
+  @ApiPropertyOptional({ description: 'Bir veya birden fazla ekip kimliği', type: Number, isArray: true })
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  teamId?: number;
+  @Transform(({ value }) => (Array.isArray(value) ? value : [value]))
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  teamId?: number[];
 
   @ApiPropertyOptional({
     description: 'true ise yalnızca süresi geçmiş ve kapanmamış iş emirleri',

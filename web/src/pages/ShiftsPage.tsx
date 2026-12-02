@@ -32,8 +32,8 @@ type Row = {
 export default function ShiftsPage() {
   const { canPlan } = useAuth();
   const [weekStart, setWeekStart] = useState(() => dayjs().startOf('week')); // tr: pazartesi
-  const [teamId, setTeamId] = useState<number>();
-  const [workforceUserId, setWorkforceUserId] = useState<number>();
+  const [teamIds, setTeamIds] = useState<number[]>([]);
+  const [workforceUserIds, setWorkforceUserIds] = useState<number[]>([]);
   const [editing, setEditing] = useState<{ shift: Shift | null; start?: Dayjs } | null>(null);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
 
@@ -41,9 +41,16 @@ export default function ShiftsPage() {
   const from = toIso(weekStart);
   const to = toIso(weekStart.add(7, 'day'));
 
+  const filters = {
+    from,
+    to,
+    teamId: teamIds.length ? teamIds : undefined,
+    workforceUserId: workforceUserIds.length ? workforceUserIds : undefined,
+  };
+
   const { data: shifts = [], isFetching } = useQuery({
-    queryKey: ['shifts', { from, to, teamId, workforceUserId }],
-    queryFn: () => listShifts({ from, to, teamId, workforceUserId }),
+    queryKey: ['shifts', filters],
+    queryFn: () => listShifts(filters),
     placeholderData: keepPreviousData,
   });
 
@@ -106,8 +113,24 @@ export default function ShiftsPage() {
             <Button onClick={() => setWeekStart(dayjs().startOf('week'))}>Bu hafta</Button>
           </Space>
           <Space wrap>
-            <TeamSelect value={teamId} onChange={setTeamId} placeholder="Tüm ekipler" style={{ width: 200 }} />
-            <WorkforceUserSelect value={workforceUserId} onChange={setWorkforceUserId} placeholder="Tüm personeller" style={{ width: 220 }} />
+            <TeamSelect<number[]>
+              aria-label="Ekip filtresi"
+              mode="multiple"
+              maxTagCount="responsive"
+              value={teamIds}
+              onChange={setTeamIds}
+              placeholder="Tüm ekipler"
+              style={{ width: 200 }}
+            />
+            <WorkforceUserSelect<number[]>
+              aria-label="Personel filtresi"
+              mode="multiple"
+              maxTagCount="responsive"
+              value={workforceUserIds}
+              onChange={setWorkforceUserIds}
+              placeholder="Tüm personeller"
+              style={{ width: 220 }}
+            />
           </Space>
         </Flex>
 
