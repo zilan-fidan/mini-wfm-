@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WorkOrder } from './entities/work-order.entity';
-import { DataSource, EntityManager, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { WorkOrderStatusHistory } from './entities/work-order-status-history.entity';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { RpcException } from '@nestjs/microservices';
@@ -9,12 +9,21 @@ import {WORK_ORDER_TRANSITIONS,WORK_ORDER_STATUS_LABELS,} from './constants/work
 import { Team } from '../teams/entities/team.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
 import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
-import {IS_OVERDUE_SQL,WORK_ORDER_ALIAS,resolveSortDirection,resolveWorkOrderSortColumn,} from './constants/work-order-list';
+import {CLOSED_WORK_ORDER_STATUSES,IS_OVERDUE_SQL,WORK_ORDER_ALIAS,resolveSortDirection,resolveWorkOrderSortColumn,} from './constants/work-order-list';
 import { workOrderNotFound, workOrderVersionConflict } from './constants/work-order-errors';
 import { WorkOrderOutbox } from '../events/work-order-outbox.service';
 import {WORK_ORDER_ASSIGNED, WORK_ORDER_STATUS_CHANGED, WorkOrderEventDraft} from '../events/work-order-events';
+import type { MapWorkOrdersQuery, NearbyWorkOrdersQuery, WorkOrderFilters } from './dto/spatial-work-orders.dto';
 
+type WorkOrderMapRow = Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority' | 'teamId'> & {
+  lat: number;
+  lng: number;
+  isOverdue: boolean;
+};
 
+function mapWorkOrder<T extends WorkOrderMapRow>({ lat, lng, ...item }: T) {
+  return { ...item, location: { lat, lng } };
+}
 
 async function resolveAssignment(manager: EntityManager, teamId: number | null | undefined) {
   if (teamId == null || !Number.isInteger(teamId) || teamId <= 0) {
@@ -107,16 +116,76 @@ export class WorkOrdersService {
     });
   }
 
+  private applyFilters(
+    qb: SelectQueryBuilder<WorkOrder>,
+    { status, priority, teamId, overdue }: WorkOrderFilters,
+  ) {
+    if (status?.length) {
+      qb.andWhere('wo.status IN (:...status)', { status });
+    }
+
+    const priorities = Array.isArray(priority) ? priority : priority ? [priority] : [];
+    if (priorities.length) {
+      qb.andWhere('wo.priority IN (:...priorities)', { priorities });
+    }
+
+    const teamIds = Array.isArray(teamId) ? teamId : teamId ? [teamId] : [];
+    if (teamIds.length) {
+      qb.andWhere('wo.teamId IN (:...teamIds)', { teamIds });
+    }
+
+    if (overdue === true) {
+      qb.andWhere(IS_OVERDUE_SQL);
+    }
+  }
+
+  private locatedWorkOrders() {
+    return this.workOrderRepository
+      .createQueryBuilder(WORK_ORDER_ALIAS)
+      .select('wo.id', 'id')
+      .addSelect('wo.code', 'code')
+      .addSelect('wo.title', 'title')
+      .addSelect('wo.status', 'status')
+      .addSelect('wo.priority', 'priority')
+      .addSelect('wo.teamId', 'teamId')
+      .addSelect(IS_OVERDUE_SQL, 'isOverdue')
+      .addSelect('ST_Y(wo.location::geometry)', 'lat')
+      .addSelect('ST_X(wo.location::geometry)', 'lng')
+      .where('wo.location IS NOT NULL');
+  }
+
+  async findMapWorkOrders({ minLng, minLat, maxLng, maxLat, ...filters }: MapWorkOrdersQuery) {
+    const limit = 2000;
+    const qb = this.locatedWorkOrders().andWhere(
+      'ST_Intersects(wo.location::geometry, ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326))',
+      { minLng, minLat, maxLng, maxLat },
+    );
+    this.applyFilters(qb, filters);
+
+    const rows = await qb.orderBy('wo.id', 'ASC').limit(limit + 1).getRawMany<WorkOrderMapRow>();
+    return { items: rows.slice(0, limit).map(mapWorkOrder), truncated: rows.length > limit };
+  }
+
+  async findNearbyWorkOrders({ lat, lng, radius }: NearbyWorkOrdersQuery) {
+    const point = 'ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography';
+    const rows = await this.locatedWorkOrders()
+      .andWhere('wo.status NOT IN (:...closedStatuses)', { closedStatuses: CLOSED_WORK_ORDER_STATUSES })
+      .andWhere(`ST_DWithin(wo.location, ${point}, :radius)`, { lat, lng, radius })
+      .addSelect(`ST_Distance(wo.location, ${point})`, 'distanceM')
+      .orderBy('"distanceM"', 'ASC')
+      .addOrderBy('wo.id', 'ASC')
+      .limit(50)
+      .getRawMany<WorkOrderMapRow & { distanceM: number }>();
+
+    return rows.map(mapWorkOrder);
+  }
+
   // Filtreli, sıralı, sayfalı liste; her kayıtta ekip ve hesaplanan isOverdue bulunur
   async findAllWorkOrders(query: FindAllWorkOrdersDto) {
     const {
       page = 1,
       limit = 10,
       search,
-      status,
-      priority,
-      teamId,
-      overdue,
       hasLocation,
       dueOn,
       sortBy = 'createdAt',
@@ -140,23 +209,7 @@ export class WorkOrdersService {
       });
     }
 
-    if (status?.length) {
-      qb.andWhere('wo.status IN (:...status)', { status });
-    }
-
-    const priorities = Array.isArray(priority) ? priority : priority ? [priority] : [];
-    if (priorities.length) {
-      qb.andWhere('wo.priority IN (:...priorities)', { priorities });
-    }
-
-    const teamIds = Array.isArray(teamId) ? teamId : teamId ? [teamId] : [];
-    if (teamIds.length) {
-      qb.andWhere('wo.teamId IN (:...teamIds)', { teamIds });
-    }
-
-    if (overdue === true) {
-      qb.andWhere(IS_OVERDUE_SQL);
-    }
+    this.applyFilters(qb, query);
 
     if (hasLocation === true) {
       qb.andWhere('wo.location IS NOT NULL');

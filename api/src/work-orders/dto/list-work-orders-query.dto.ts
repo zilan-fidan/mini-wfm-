@@ -16,35 +16,7 @@ export enum SortOrder {
   DESC = 'desc',
 }
 
-export class ListWorkOrdersQueryDto {
-  @ApiPropertyOptional({ description: 'Sayfa numarası', default: 1, minimum: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page: number = 1;
-
-  @ApiPropertyOptional({
-    description: 'Sayfa başına kayıt sayısı',
-    default: 10,
-    minimum: 1,
-    maximum: 100,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit: number = 10;
-
-  @ApiPropertyOptional({
-    description: 'İş emri kodunda veya başlığında büyük/küçük harf duyarsız arama',
-    example: 'trafo',
-  })
-  @IsOptional()
-  @IsString()
-  search?: string;
-
+export class WorkOrderFiltersDto {
   @ApiPropertyOptional({
     description: 'Bir veya birden fazla durum (?status=OPEN&status=ASSIGNED)',
     enum: WorkOrderStatus,
@@ -85,6 +57,36 @@ export class ListWorkOrdersQueryDto {
   })
   @IsBoolean()
   overdue?: boolean;
+}
+
+export class ListWorkOrdersQueryDto extends WorkOrderFiltersDto {
+  @ApiPropertyOptional({ description: 'Sayfa numarası', default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @ApiPropertyOptional({
+    description: 'Sayfa başına kayıt sayısı',
+    default: 10,
+    minimum: 1,
+    maximum: 100,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit: number = 10;
+
+  @ApiPropertyOptional({
+    description: 'İş emri kodunda veya başlığında büyük/küçük harf duyarsız arama',
+    example: 'trafo',
+  })
+  @IsOptional()
+  @IsString()
+  search?: string;
 
   @ApiPropertyOptional({ description: 'true ise yalnızca konumlu iş emirleri' })
   @IsOptional()

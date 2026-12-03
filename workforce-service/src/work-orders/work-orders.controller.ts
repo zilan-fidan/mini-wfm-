@@ -7,6 +7,7 @@ import { WorkOrderStatus } from './enums/work-order-status.enum';
 import {WORK_ORDER_TRANSITIONS,WORK_ORDER_STATUS_LABELS,} from './constants/work-order-transitions';
 import { Payload } from '@nestjs/microservices';
 import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
+import type { MapWorkOrdersQuery, NearbyWorkOrdersQuery } from './dto/spatial-work-orders.dto';
 
 import type { Coordinates } from '../common/geo/point.transformer';
 
@@ -357,6 +358,16 @@ return this.workOrdersService.changeWorkOrderStatus(
   actor.role,
   version,
 );
+}
+
+@MessagePattern('findMapWorkOrders')
+findMapWorkOrders(@Payload() query: MapWorkOrdersQuery) {
+  return this.workOrdersService.findMapWorkOrders(query);
+}
+
+@MessagePattern('findNearbyWorkOrders')
+findNearbyWorkOrders(@Payload() query: NearbyWorkOrdersQuery) {
+  return this.workOrdersService.findNearbyWorkOrders(query);
 }
 
 @MessagePattern('findAllWorkOrders')

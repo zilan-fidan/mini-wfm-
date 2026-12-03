@@ -15,6 +15,7 @@ import { AccountRole } from '../account/entities/account-role.enum';
 describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
   let db: DataSource;
   let service: WorkOrdersService;
+  let createdById: number;
   let teamA: Team;
   let teamB: Team;
   const schema = `work_order_list_test_${process.pid}_${Date.now()}`;
@@ -49,6 +50,7 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
     teamB = await db.getRepository(Team).save({ name: 'Saha B' });
     const account = await db.getRepository(Account).save({ username: 'planner', passwordHash: 'test', role: AccountRole.ADMIN });
 
+    createdById = account.id;
     let seq = 0;
     const save = (data: Partial<WorkOrder>) => {
       seq += 1;
@@ -197,5 +199,98 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
   it('izin verilmeyen sortBy 400 verir ve tablo yerinde kalır', async () => {
     await expect(service.findAllWorkOrders({ sortBy: 'name;DROP TABLE team' })).rejects.toBeInstanceOf(RpcException);
     expect(await db.getRepository(Team).count()).toBe(2);
+  });
+
+  describe('Mekânsal iş emri sorguları', () => {
+    const kadikoy = { minLng: 29.00, minLat: 40.97, maxLng: 29.05, maxLat: 40.99 };
+    const taksim = { lat: 41.037, lng: 28.985 };
+    const teamFilter = () => ({
+      status: [WorkOrderStatus.ASSIGNED],
+      priority: [WorkOrderPriority.HIGH],
+      teamId: [teamA.id],
+      overdue: true,
+    });
+
+    function spatialFixture(code: string, data: Partial<WorkOrder>): Partial<WorkOrder> {
+      return {
+        code,
+        title: code,
+        status: WorkOrderStatus.ASSIGNED,
+        priority: WorkOrderPriority.HIGH,
+        teamId: teamA.id,
+        dueAt: past,
+        createdById,
+        ...data,
+      };
+    }
+
+    afterEach(async () => {
+      await db.getRepository(WorkOrder).createQueryBuilder().delete()
+        .where('code LIKE :pattern', { pattern: 'GEO-%' }).execute();
+    });
+
+    it('Kadıköy kutusunu, kutu sınırını ve dört filtreyi uygular', async () => {
+      const inside = { lat: 40.98, lng: 29.02 };
+      await db.getRepository(WorkOrder).insert([
+        spatialFixture('GEO-inside', { location: inside }),
+        spatialFixture('GEO-edge', { location: { lat: 40.97, lng: 29.00 } }),
+        spatialFixture('GEO-outside', { location: { lat: 40.98, lng: 29.050001 } }),
+        spatialFixture('GEO-null', { location: null }),
+        spatialFixture('GEO-status', { location: inside, status: WorkOrderStatus.OPEN }),
+        spatialFixture('GEO-priority', { location: inside, priority: WorkOrderPriority.LOW }),
+        spatialFixture('GEO-team', { location: inside, teamId: teamB.id }),
+        spatialFixture('GEO-future', { location: inside, dueAt: future }),
+      ]);
+
+      const { items, truncated } = await service.findMapWorkOrders({ ...kadikoy, ...teamFilter() });
+      expect(truncated).toBe(false);
+      expect(items.map(({ code }) => code)).toEqual(['GEO-inside', 'GEO-edge']);
+      expect(items[0]).toEqual({
+        id: expect.any(Number), code: 'GEO-inside', title: 'GEO-inside',
+        status: WorkOrderStatus.ASSIGNED, priority: WorkOrderPriority.HIGH,
+        teamId: teamA.id, isOverdue: true, location: inside,
+      });
+    });
+
+    it('tam 2.000 kayıtta truncated false, 2.001 kayıtta true olur', async () => {
+      const location = { lat: 40.98, lng: 29.02 };
+      const repository = db.getRepository(WorkOrder);
+      await repository.insert(Array.from({ length: 2000 }, (_, index) =>
+        spatialFixture(`GEO-cap-${index}`, { location })));
+
+      const full = await service.findMapWorkOrders(kadikoy);
+      expect(full.items).toHaveLength(2000);
+      expect(full.truncated).toBe(false);
+
+      await repository.insert(spatialFixture('GEO-over-cap', { location }));
+      const capped = await service.findMapWorkOrders(kadikoy);
+      expect(capped.items).toEqual(full.items);
+      expect(capped.truncated).toBe(true);
+    });
+
+    it('Taksim çevresindeki açık kayıtları metreye göre sıralar ve 50 ile sınırlar', async () => {
+      await db.getRepository(WorkOrder).insert([
+        ...Array.from({ length: 51 }, (_, index) =>
+          spatialFixture(`GEO-near-${index}`, {
+            location: { lat: taksim.lat + (51 - index) * 0.0001, lng: taksim.lng },
+          })),
+        spatialFixture('GEO-closed', { location: taksim, status: WorkOrderStatus.COMPLETED }),
+        spatialFixture('GEO-cancelled', { location: taksim, status: WorkOrderStatus.CANCELLED }),
+        spatialFixture('GEO-far', { location: { lat: 41.08, lng: taksim.lng } }),
+        spatialFixture('GEO-no-point', { location: null }),
+      ]);
+
+      const items = await service.findNearbyWorkOrders({ ...taksim, radius: 2000 });
+      expect(items.map(({ code }) => code)).toEqual(
+        Array.from({ length: 50 }, (_, index) => `GEO-near-${50 - index}`),
+      );
+      expect(items[0].distanceM).toBeGreaterThan(10);
+      expect(items[0].distanceM).toBeLessThan(12);
+      const distances = items.map(({ distanceM }) => distanceM);
+      expect(distances).toEqual([...distances].sort((a, b) => a - b));
+      expect(distances[49]).toBeLessThan(2000);
+
+      expect(await service.findNearbyWorkOrders({ ...taksim, radius: 10 })).toEqual([]);
+    });
   });
 });
