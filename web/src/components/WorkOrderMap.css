@@ -60,3 +60,26 @@
   height: 100%;
   border-radius: 0;
 }
+
+.work-order-location-pin::before {
+  position: absolute;
+  inset: 1px 3px 5px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: #155eef;
+  box-shadow: 0 1px 5px #172b4d66;
+  transform: rotate(-45deg);
+  content: '';
+}
+
+.work-order-location-pin::after {
+  position: absolute;
+  top: 7px;
+  left: 11px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+}

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { DatePicker, Form, Input, Modal, Select, message } from 'antd';
+import { isAxiosError } from 'axios';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
@@ -9,6 +10,8 @@ import { toIso } from '../utils/date';
 import { PRIORITY_OPTIONS } from '../utils/work-order';
 import TeamSelect from './TeamSelect';
 import WorkOrderLocationPicker from './WorkOrderLocationPicker';
+
+const OUTSIDE_TURKEY = 'Konum Türkiye sınırları dışında';
 
 type FormValues = {
   title: string;
@@ -74,6 +77,16 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
             location: values.location,
             dueAt: toIso(values.dueAt),
           }),
+    onError: (error, submitted) => {
+      if (!isAxiosError<{ message?: string | string[] }>(error) || error.response?.status !== 400) return;
+      const messages = error.response.data?.message;
+      if (messages !== OUTSIDE_TURKEY && !(Array.isArray(messages) && messages.includes(OUTSIDE_TURKEY))) return;
+
+      const current = form.getFieldValue('location');
+      if (current?.lat === submitted.location?.lat && current?.lng === submitted.location?.lng) {
+        form.setFields([{ name: 'location', errors: [OUTSIDE_TURKEY] }]);
+      }
+    },
     onSuccess: (saved) => {
       message.success(isEdit ? 'İş emri güncellendi' : `${saved.code} oluşturuldu`);
       queryClient.invalidateQueries({ queryKey: ['work-orders'] });
@@ -96,7 +109,14 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
       styles={{ body: { maxHeight: 'calc(100dvh - 160px)', overflowY: 'auto', paddingInline: 2 } }}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical" onFinish={(v) => mutation.mutate(v)}>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(values) => mutation.mutate(values)}
+        onValuesChange={(changed: Partial<FormValues>) => {
+          if ('location' in changed) form.setFields([{ name: 'location', errors: [] }]);
+        }}
+      >
         <Form.Item
           label="Başlık"
           name="title"
@@ -121,7 +141,7 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
         <Form.Item label="Son tarih" name="dueAt" rules={[{ required: true, message: 'Son tarih seçin' }]}>
           <DatePicker showTime={{ format: 'HH:mm', minuteStep: 15 }} format="DD.MM.YYYY HH:mm" style={{ width: '100%' }} />
         </Form.Item>
-        <Form.Item label="Saha konumu" name="location" style={{ marginBottom: 0 }}>
+        <Form.Item label="Konum" name="location" style={{ marginBottom: 0 }}>
           {open && <WorkOrderLocationPicker onAddressSelect={(address) => form.setFieldValue('address', address)} />}
         </Form.Item>
         <Form.Item

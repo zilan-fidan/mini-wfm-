@@ -1,106 +1,130 @@
-import { useQuery } from '@tanstack/react-query';
-import { Button, Flex, Input, List, Typography } from 'antd';
-import { useState } from 'react';
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { AutoComplete, Button, Flex, Input, Typography } from 'antd';
+import { divIcon } from 'leaflet';
+import type { LatLngTuple, Marker as LeafletMarker } from 'leaflet';
+import { useEffect, useState } from 'react';
+import { Marker } from 'react-leaflet';
 import { searchWorkOrderAddresses } from '../api/work-orders.api';
-import { CircleMarker } from 'react-leaflet';
-import type { LatLngTuple } from 'leaflet';
 import type { WorkOrderLocation } from '../types/work-order';
 import WorkOrderMap from './WorkOrderMap';
 
+const locationIcon = divIcon({
+  className: 'work-order-location-pin',
+  iconSize: [28, 28],
+  iconAnchor: [14, 28],
+});
+
 type Props = {
   id?: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
   value?: WorkOrderLocation | null;
   onAddressSelect?: (address: string) => void;
   onChange?: (value: WorkOrderLocation | null) => void;
 };
 
-export default function WorkOrderLocationPicker({ id, value, onChange, onAddressSelect }: Props) {
+export default function WorkOrderLocationPicker({
+  id,
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
+  value,
+  onChange,
+  onAddressSelect,
+}: Props) {
   const [input, setInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [tooShort, setTooShort] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [focusPoint, setFocusPoint] = useState<LatLngTuple>();
+  const trimmed = searchText.trim();
+  const query = trimmed.length >= 3 && trimmed === debouncedQuery ? trimmed : '';
   const search = useQuery({
     queryKey: ['work-order-addresses', query],
-    queryFn: ({ signal }) => searchWorkOrderAddresses(query, signal),
-    enabled: query.length >= 3,
+    queryFn: query && onChange
+      ? ({ signal }) => searchWorkOrderAddresses(query, signal)
+      : skipToken,
     staleTime: 5 * 60_000,
     retry: false,
     refetchOnWindowFocus: false,
   });
+
+  useEffect(() => {
+    const nextQuery = searchText.trim();
+    if (nextQuery.length < 3) return;
+    const timeout = setTimeout(() => setDebouncedQuery(nextQuery), 400);
+    return () => clearTimeout(timeout);
+  }, [searchText]);
+
   const point: LatLngTuple | null = value ? [value.lat, value.lng] : null;
+  const options = (search.data ?? []).map((result, index) => ({
+    value: String(index),
+    label: result.label,
+    location: { lat: result.lat, lng: result.lng },
+  }));
 
   return (
     <Flex vertical gap={8}>
-      <Input.Search
+      <AutoComplete
         id={id}
         aria-label="Adres ara"
+        aria-describedby={describedBy}
+        aria-invalid={invalid}
         placeholder="Örn. Moda, Kadıköy"
-        enterButton="Adres ara"
         value={input}
-        maxLength={160}
-        loading={search.isFetching}
+        options={options}
         disabled={!onChange}
-        onChange={(event) => {
-          setInput(event.target.value);
-          setQuery('');
-          setTooShort(false);
+        filterOption={false}
+        onChange={(text) => {
+          setInput(text);
+          setSearchText(text);
+          setDebouncedQuery('');
         }}
-        onSearch={(text, event) => {
-          event?.preventDefault();
-          const next = text.trim();
-          setTooShort(next.length < 3);
-          if (next.length < 3) return;
-          if (next === query) void search.refetch();
-          else setQuery(next);
+        onSelect={(_, { label, location }) => {
+          setInput(label);
+          setSearchText('');
+          setDebouncedQuery('');
+          onChange?.(location);
+          onAddressSelect?.(label);
+          setFocusPoint([location.lat, location.lng]);
         }}
-      />
-      {tooShort && <Typography.Text type="danger">Aramak için en az 3 karakter yazın.</Typography.Text>}
-      {query && (
-        <div aria-live="polite">
-          {search.isFetching && <Typography.Text type="secondary">Adres aranıyor…</Typography.Text>}
-          {search.isError && <Typography.Text type="danger">Adres araması başarısız oldu.</Typography.Text>}
-          {search.isSuccess && (
-            search.data.length === 0 ? (
-              <Typography.Text type="secondary">Adres bulunamadı.</Typography.Text>
-            ) : (
-              <List
-                size="small"
-                bordered
-                style={{ maxHeight: 144, overflowY: 'auto' }}
-                dataSource={search.data}
-                renderItem={({ lat, lng, label }) => (
-                  <List.Item>
-                    <Button
-                      type="link"
-                      style={{ padding: 0, whiteSpace: 'normal', height: 'auto', textAlign: 'start' }}
-                      onClick={() => {
-                        onChange?.({ lat, lng });
-                        onAddressSelect?.(label);
-                        setFocusPoint([lat, lng]);
-                        setInput(label);
-                        setQuery('');
-                      }}
-                    >
-                      {label}
-                    </Button>
-                  </List.Item>
-                )}
-              />
-            )
-          )}
-          <Typography.Link href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-            © OpenStreetMap contributors
-          </Typography.Link>
-        </div>
-      )}
+      >
+        <Input maxLength={160} />
+      </AutoComplete>
+      <div aria-live="polite">
+        {query && search.isFetching && <Typography.Text type="secondary">Adres aranıyor…</Typography.Text>}
+        {query && search.isError && <Typography.Text type="danger">Adres araması başarısız oldu.</Typography.Text>}
+        {query && search.isSuccess && search.data.length === 0 && (
+          <Typography.Text type="secondary">Adres bulunamadı.</Typography.Text>
+        )}
+      </div>
       <WorkOrderMap size="compact" focusPoint={focusPoint} points={point ? [point] : []} onSelect={onChange}>
-        {point && <CircleMarker center={point} radius={8} interactive={false} fillOpacity={0.9} />}
+        {point && (
+          <Marker
+            position={point}
+            icon={locationIcon}
+            title="İş emri konumu"
+            alt="İş emri konumu"
+            draggable={Boolean(onChange)}
+            eventHandlers={{
+              dragend: (event) => {
+                const { lat, lng } = (event.target as LeafletMarker).getLatLng().wrap();
+                onChange?.({ lat, lng });
+              },
+            }}
+          />
+        )}
       </WorkOrderMap>
       <Flex justify="space-between" align="center" gap={8}>
         <Typography.Text type="secondary">
           {value ? `${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}` : 'Konumu seçmek için haritaya tıklayın.'}
         </Typography.Text>
-        {point && <Button size="small" onClick={() => onChange?.(null)}>Konumu kaldır</Button>}
+        {point && onChange && (
+          <Button size="small" onClick={() => {
+            setFocusPoint(undefined);
+            onChange(null);
+          }}>
+            Konumu kaldır
+          </Button>
+        )}
       </Flex>
     </Flex>
   );
