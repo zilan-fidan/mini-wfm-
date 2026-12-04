@@ -22,6 +22,16 @@ export type WorkOrder = {
   isOverdue: boolean;
 };
 
+export type MapWorkOrder = Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority' | 'isOverdue'> & {
+  location: WorkOrderLocation;
+  teamId: number | null;
+};
+
+export type WorkOrdersMapResponse = {
+  items: MapWorkOrder[];
+  truncated: boolean;
+};
+
 // Detay: ekip yerine teamId gelir
 export type WorkOrderDetail = Omit<WorkOrder, 'team' | 'isOverdue'> & {
   teamId: number | null;
@@ -37,7 +47,6 @@ export type ListWorkOrdersParams = {
   priority?: WorkOrderPriority | WorkOrderPriority[];
   teamId?: number | number[];
   overdue?: boolean;
-  hasLocation?: boolean;
   dueOn?: string;
   sortBy?: 'createdAt' | 'dueAt' | 'priority';
   sortOrder?: 'asc' | 'desc';

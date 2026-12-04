@@ -73,7 +73,7 @@ export class WorkOrdersController {
     ) {
       throw new BadRequestException('Geçersiz bbox');
     }
-    if (maxLng - minLng > 1 || maxLat - minLat > 1) {
+    if (maxLng - minLng > 1 + 1e-12 || maxLat - minLat > 1 + 1e-12) {
       throw new BadRequestException('Haritayı yakınlaştırın');
     }
     return this.client.send('findMapWorkOrders', { ...filters, minLng, minLat, maxLng, maxLat });

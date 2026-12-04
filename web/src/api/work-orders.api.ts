@@ -1,6 +1,6 @@
 import { http } from './http';
 import type { PaginatedResponse } from '../types/pagination';
-import type {ChangeStatusPayload,CreateWorkOrderPayload,ListWorkOrdersParams,TeamSuggestions,UpdateWorkOrderPayload,WorkOrder,WorkOrderDetail,WorkOrderHistoryItem,WorkOrderLocation,} from '../types/work-order';
+import type {ChangeStatusPayload,CreateWorkOrderPayload,ListWorkOrdersParams,TeamSuggestions,UpdateWorkOrderPayload,WorkOrder,WorkOrderDetail,WorkOrderHistoryItem,WorkOrderLocation,WorkOrdersMapResponse,} from '../types/work-order';
 
 export async function listWorkOrders(params: ListWorkOrdersParams, signal?: AbortSignal): Promise<PaginatedResponse<WorkOrder>> {
   const { data } = await http.get<PaginatedResponse<WorkOrder>>('/work-orders', {
@@ -8,6 +8,11 @@ export async function listWorkOrders(params: ListWorkOrdersParams, signal?: Abor
     signal,
     paramsSerializer: { indexes: null }, // status=OPEN&status=ASSIGNED
   });
+  return data;
+}
+
+export async function getWorkOrdersMap(bbox: string, signal?: AbortSignal): Promise<WorkOrdersMapResponse> {
+  const { data } = await http.get<WorkOrdersMapResponse>('/work-orders/map', { params: { bbox }, signal });
   return data;
 }
 

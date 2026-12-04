@@ -1,9 +1,11 @@
 import {
+  ArrowLeftOutlined,
   BarChartOutlined,
   BellOutlined,
   CalendarOutlined,
   ControlOutlined,
   FileTextOutlined,
+  EnvironmentOutlined,
   MoonOutlined,
   SafetyOutlined,
   SunOutlined,
@@ -31,6 +33,7 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
     icon: <ControlOutlined />,
     items: [
       { key: '/work-orders', label: 'İş Emirleri', icon: <FileTextOutlined /> },
+      { key: '/map', label: 'Harita', icon: <EnvironmentOutlined /> },
       { key: '/shifts', label: 'Vardiyalar', icon: <CalendarOutlined /> },
     ],
   },
@@ -67,6 +70,7 @@ type MainLayoutProps = {
 export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const isMap = pathname === '/map';
   const { user, logout } = useAuth();
   const [submenuTrigger, setSubmenuTrigger] = useState<'hover' | 'click'>('hover');
   const [openGroup, setOpenGroup] = useState<string>();
@@ -118,8 +122,8 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
   )?.key;
 
   return (
-    <Layout className="app-layout">
-      <Sider
+    <Layout className={isMap ? 'app-layout app-layout--map' : 'app-layout'}>
+      {!isMap && <Sider
         collapsedWidth={92}
         collapsed
         trigger={null}
@@ -156,10 +160,20 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
           <span className="app-sider__route" />
           <span className="app-sider__route-secondary" />
         </div>
-      </Sider>
+      </Sider>}
 
       <Layout>
         <Header className="app-header">
+          {isMap && (
+            <Button
+              className="app-header__map-back"
+              type="text"
+              icon={<ArrowLeftOutlined />}
+              onClick={() => navigate('/work-orders')}
+            >
+              İş Emirleri
+            </Button>
+          )}
           <span className="app-header__waves app-header__waves--left" aria-hidden="true" />
           <span className="app-header__waves" aria-hidden="true" />
           {user && (
@@ -198,7 +212,7 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
           )}
         </Header>
 
-        <Content className="app-content" data-sidebar-menu-open={Boolean(openGroup)}>
+        <Content className="app-content" data-sidebar-menu-open={!isMap && Boolean(openGroup)}>
           <div className="app-content__inner">
             <Outlet />
           </div>

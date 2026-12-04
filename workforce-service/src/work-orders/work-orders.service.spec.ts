@@ -432,7 +432,8 @@ describe('WorkOrdersService - İzinli Durum Geçişleri', () => {
 
     expect(mockOutbox.enqueue).toHaveBeenCalledTimes(1);
     expect(mockOutbox.enqueue.mock.calls[0][0]).toBe(mockManager);
-    const drafts = mockOutbox.enqueue.mock.calls[0][1].map(({ draft }) => draft);
+    const events: Parameters<WorkOrderOutbox['enqueue']>[1] = mockOutbox.enqueue.mock.calls[0][1];
+    const drafts = events.map(({ draft }) => draft);
     expect(drafts.map((d: { eventType: string }) => d.eventType)).toEqual(['workOrderStatusChanged', 'workOrderAssigned']);
     expect(drafts[1]).toMatchObject({
       workOrder: { id: 1, code: 'IE-0001', version: 2, priority: 'HIGH', dueAt: '2026-12-01T00:00:00.000Z' },

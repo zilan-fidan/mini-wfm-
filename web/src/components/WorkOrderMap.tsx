@@ -22,33 +22,16 @@ function MapResize() {
 
 export type MapViewport = { center: LatLngTuple; zoom: number };
 
-function TrackViewport({ onChange }: { onChange: (viewport: MapViewport) => void }) {
-  const map = useMap();
-
-  useEffect(() => {
-    const capture = () => {
-      const { lat, lng } = map.getCenter();
-      onChange({ center: [lat, lng], zoom: map.getZoom() });
-    };
-
-    capture();
-    map.on('moveend', capture);
-    return () => { map.off('moveend', capture); };
-  }, [map, onChange]);
-
-  return null;
-}
-
-function MapBounds({ points, maxFitZoom = 15 }: { points: LatLngTuple[]; maxFitZoom?: number }) {
+function MapBounds({ points }: { points: LatLngTuple[] }) {
   const map = useMap();
 
   useEffect(() => {
     if (points.length === 0) {
       map.setView(ISTANBUL, 10);
     } else {
-      map.fitBounds(points, { padding: [32, 32], maxZoom: maxFitZoom, animate: false });
+      map.fitBounds(points, { padding: [32, 32], maxZoom: 15, animate: false });
     }
-  }, [map, points, maxFitZoom]);
+  }, [map, points]);
 
   return null;
 }
@@ -85,36 +68,35 @@ function LocationClicks({
 type Props = {
   points: LatLngTuple[];
   children?: ReactNode;
-  maxFitZoom?: number;
   initialViewport?: MapViewport;
-  onViewportChange?: (viewport: MapViewport) => void;
-  size?: 'compact' | 'detail';
+  attribution?: string;
+  tileUrl?: string;
+  size?: 'compact' | 'detail' | 'full';
   focusPoint?: LatLngTuple;
   onSelect?: (value: WorkOrderLocation) => void;
 };
 
-export default function WorkOrderMap({ points, children, size, focusPoint, maxFitZoom, initialViewport, onViewportChange, onSelect }: Props) {
+export default function WorkOrderMap({ points, children, size, focusPoint, initialViewport, onSelect, tileUrl, attribution }: Props) {
   return (
     <MapContainer
       className={size ? `work-order-map work-order-map--${size}` : 'work-order-map'}
       center={initialViewport?.center ?? points[0] ?? ISTANBUL}
       zoom={initialViewport?.zoom ?? (points.length ? 15 : 10)}
       maxZoom={19}
-      scrollWheelZoom={false}
+      scrollWheelZoom={size === 'full'}
     >
       <MapResize />
       <TileLayer
-        url={import.meta.env.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
-        attribution={import.meta.env.VITE_MAP_TILE_ATTRIBUTION || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}
+        url={tileUrl || import.meta.env.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
+        attribution={attribution || import.meta.env.VITE_MAP_TILE_ATTRIBUTION || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}
         maxZoom={19}
       />
       {!initialViewport && (!onSelect || size !== 'compact') && (
-        <MapBounds points={points} maxFitZoom={maxFitZoom} />
+        <MapBounds points={points} />
       )}
       {onSelect && (
         <LocationClicks point={size === 'compact' ? points[0] : undefined} focusPoint={focusPoint} onChange={onSelect} />
       )}
-      {onViewportChange && <TrackViewport onChange={onViewportChange} />}
       {children}
     </MapContainer>
   );

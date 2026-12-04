@@ -1,5 +1,5 @@
 import { divIcon, marker, markerClusterGroup } from 'leaflet';
-import type { LatLngTuple, LeafletEvent, MarkerCluster } from 'leaflet';
+import type { LatLngTuple } from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import { useEffect, useMemo } from 'react';
@@ -17,14 +17,12 @@ const icons = {
 };
 
 type Props = {
-  markers: { order: WorkOrder; point: LatLngTuple }[];
+  markers: { order: Pick<WorkOrder, 'id' | 'code' | 'title' | 'isOverdue'>; point: LatLngTuple }[];
   selectedId: number | null;
   onSelect: (id: number) => void;
-  onOpenGroup: (ids: number[]) => void;
-  groupOpen: boolean;
 };
 
-export default function WorkOrderMarkerClusters({ markers, selectedId, onSelect, onOpenGroup, groupOpen }: Props) {
+export default function WorkOrderMarkerClusters({ markers, selectedId, onSelect }: Props) {
   const map = useMap();
   const layers = useMemo(() => markers.map(({ order, point }) => ({
     order,
@@ -38,41 +36,19 @@ export default function WorkOrderMarkerClusters({ markers, selectedId, onSelect,
     const group = markerClusterGroup({
       maxClusterRadius: 48,
       showCoverageOnHover: false,
-      zoomToBoundsOnClick: false,
-      spiderfyOnMaxZoom: false,
       iconCreateFunction: (cluster) => divIcon({
         className: 'work-order-pin-cluster',
         html: String(cluster.getChildCount()),
         iconSize: [36, 36],
       }),
     });
-    const idsByLayer = new Map(layers.map(({ order, layer }) => [layer, order.id]));
-    const openGroup = (event: LeafletEvent) => {
-      const layer = event.layer as MarkerCluster;
-      const children = layer.getAllChildMarkers();
-      if (groupOpen && children.length === layers.length) {
-        layer.spiderfy();
-        return;
-      }
-      const ids = children.flatMap((child) => {
-        const id = idsByLayer.get(child);
-        return id === undefined ? [] : [id];
-      });
-      onOpenGroup(ids);
-    };
-    group.on('clusterclick', openGroup);
     group.addLayers(layers.map(({ layer }) => layer));
     group.addTo(map);
-    const first = layers[0]?.layer;
-    if (groupOpen && first && layers.every(({ layer }) => layer.getLatLng().equals(first.getLatLng(), 0))) {
-      group.zoomToShowLayer(first, () => {});
-    }
     return () => {
-      group.off('clusterclick', openGroup);
       map.removeLayer(group);
       group.clearLayers();
     };
-  }, [map, layers, groupOpen, onOpenGroup]);
+  }, [map, layers]);
 
   useEffect(() => {
     for (const { order, layer } of layers) {

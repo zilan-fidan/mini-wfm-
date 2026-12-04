@@ -20,8 +20,6 @@ const queryClient = new QueryClient({
   },
 });
 
-queryClient.setQueryDefaults(['work-orders-map-return'], { gcTime: Infinity });
-
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

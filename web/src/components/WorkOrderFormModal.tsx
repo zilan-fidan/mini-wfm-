@@ -23,11 +23,10 @@ type FormValues = {
 type Props = {
   open: boolean;
   workOrder: WorkOrderDetail | null; // null = yeni
-  initialLocation?: WorkOrderLocation;
   onClose: () => void;
 };
 
-export default function WorkOrderFormModal({ open, workOrder, initialLocation, onClose }: Props) {
+export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) {
   const [form] = Form.useForm<FormValues>();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -49,10 +48,9 @@ export default function WorkOrderFormModal({ open, workOrder, initialLocation, o
       form.setFieldsValue({
         priority: 'MEDIUM',
         dueAt: dayjs().add(3, 'day').hour(17).minute(0).second(0),
-        location: initialLocation,
       });
     }
-  }, [open, workOrder, initialLocation, form]);
+  }, [open, workOrder, form]);
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>

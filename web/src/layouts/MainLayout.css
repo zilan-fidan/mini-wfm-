@@ -377,3 +377,23 @@
   flex: 0 0 18px;
   justify-content: center;
 }
+
+.app-layout--map {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.app-layout--map .app-content {
+  min-height: 0;
+  padding: 0;
+}
+
+.app-layout--map .app-content__inner {
+  height: 100%;
+  max-width: none;
+  animation: none;
+}
+
+.app-header__map-back {
+  margin-inline-end: auto;
+}

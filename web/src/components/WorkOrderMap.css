@@ -13,12 +13,6 @@
   height: clamp(310px, 42vh, 380px);
 }
 
-.work-orders-map-view {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .work-order-pin,
 .work-order-pin-cluster {
   box-sizing: border-box;
@@ -48,19 +42,7 @@
   font-weight: 700;
 }
 
-.work-order-map-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.work-order-map-legend-item .work-order-pin {
-  width: 14px;
-  height: 14px;
-}
-
-.work-order-map-legend-item .work-order-pin-cluster {
-  width: 21px;
-  height: 21px;
-  font-size: 11px;
+.work-order-map--full {
+  height: 100%;
+  border-radius: 0;
 }

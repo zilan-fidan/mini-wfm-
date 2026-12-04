@@ -6,6 +6,7 @@ import { GuestOnly, RequireAuth } from './auth/RequireAuth';
 import RequireRole from './auth/RequireRole';
 import MainLayout from './layouts/MainLayout';
 import AccountsPage from './pages/AccountsPage';
+import MapPage from './pages/MapPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -51,6 +52,7 @@ export default function App() {
         <Route element={<RequireAuth />}>
           <Route element={<MainLayout darkMode={darkMode} onDarkModeChange={setDarkMode} />}>
             <Route path="/" element={<Navigate to="/work-orders" replace />} />
+            <Route path="/map" element={<MapPage />} />
             <Route path="/work-orders" element={<WorkOrdersPage />} />
             <Route path="/work-orders/:id" element={<WorkOrderDetailPage />} />
             <Route path="/shifts" element={<ShiftsPage />} />

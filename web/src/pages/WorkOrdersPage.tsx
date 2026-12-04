@@ -1,10 +1,10 @@
 import { ClockCircleOutlined, ExclamationCircleOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Card, Checkbox, Col, Empty, Flex, Input, Row, Segmented, Select, Space, Table, Typography } from 'antd';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Button, Card, Checkbox, Col, Empty, Flex, Input, Row, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import dayjs from 'dayjs';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { listTeams } from '../api/teams.api';
 import KpiCard from '../components/dashboard/KpiCard';
 import WeeklyBarChart, { type WeeklyPoint } from '../components/dashboard/WeeklyBarChart';
@@ -14,31 +14,21 @@ import PageHeader from '../components/PageHeader';
 import TeamSelect from '../components/TeamSelect';
 import TeamFieldOverview from '../components/TeamFieldOverview';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
-import WorkOrdersMapView, { type WorkOrdersMapReturn } from '../components/WorkOrdersMapView';
 import { OverdueBadge, PriorityBadge, StatusBadge } from '../components/WorkOrderTags';
-import type { ListWorkOrdersParams, WorkOrder, WorkOrderLocation, WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
+import type { ListWorkOrdersParams, WorkOrder, WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
 import { formatDateTime, ISTANBUL_TIME_ZONE } from '../utils/date';
 import { ACTIVE_WORK_ORDER_STATUSES, PRIORITY_OPTIONS, STATUS_OPTIONS } from '../utils/work-order';
 
 type SortBy = NonNullable<ListWorkOrdersParams['sortBy']>;
 
-function restoreSelection<T>(value: T | T[] | undefined): T[] {
-  return value === undefined ? [] : Array.isArray(value) ? value : [value];
-}
-
 export default function WorkOrdersPage() {
   const { canPlan } = useAuth();
-  const queryClient = useQueryClient();
-  const { key: historyKey } = useLocation();
-  const returnKey = ['work-orders-map-return', historyKey];
-  const [restored] = useState(() => queryClient.getQueryData<WorkOrdersMapReturn & { scrollY: number }>(returnKey));
-  const [view, setView] = useState<'list' | 'map'>(restored ? 'map' : 'list');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [urlParams] = useSearchParams();
   const urlSearch = urlParams.get('search') ?? '';
-  const [searchInput, setSearchInput] = useState(restored?.filters.search ?? urlSearch);
-  const [search, setSearch] = useState(restored?.filters.search ?? urlSearch);
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [search, setSearch] = useState(urlSearch);
 
   // URL'deki arama değiştiğinde kutuyu güncelle.
   const [lastUrlSearch, setLastUrlSearch] = useState(urlSearch);
@@ -46,19 +36,15 @@ export default function WorkOrdersPage() {
     setLastUrlSearch(urlSearch);
     setSearchInput(urlSearch);
   }
-  const [status, setStatus] = useState<WorkOrderStatus[]>(restored?.filters.status ?? []);
-  const [priorities, setPriorities] = useState(() => restoreSelection(restored?.filters.priority));
-  const [teamIds, setTeamIds] = useState(() => restoreSelection(restored?.filters.teamId));
+  const [status, setStatus] = useState<WorkOrderStatus[]>([]);
+  const [priorities, setPriorities] = useState<WorkOrderPriority[]>([]);
+  const [teamIds, setTeamIds] = useState<number[]>([]);
   const selectedTeamId = teamIds.length === 1 ? teamIds[0] : undefined;
-  const [overdue, setOverdue] = useState(restored?.filters.overdue ?? false);
+  const [overdue, setOverdue] = useState(false);
   const [sort, setSort] = useState<{ sortBy: SortBy; sortOrder: 'asc' | 'desc' }>({ sortBy: 'createdAt', sortOrder: 'desc' });
-  const [todayOnly, setTodayOnly] = useState(Boolean(restored?.filters.dueOn));
-  const [newOrder, setNewOrder] = useState<{ location?: WorkOrderLocation } | null>(null);
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [newOrder, setNewOrder] = useState(false);
   const today = dayjs().tz(ISTANBUL_TIME_ZONE).format('YYYY-MM-DD');
-
-  useLayoutEffect(() => {
-    if (restored) window.scrollTo({ top: restored.scrollY, behavior: 'instant' });
-  }, [restored]);
 
   useEffect(() => {
     const nextSearch = searchInput.trim();
@@ -85,7 +71,6 @@ export default function WorkOrdersPage() {
     queryKey: ['work-orders', params],
     queryFn: () => listWorkOrders(params),
     placeholderData: keepPreviousData,
-    enabled: view === 'list',
   });
 
   // ---- Özet (filtrelerden bağımsız) ----
@@ -219,11 +204,42 @@ export default function WorkOrdersPage() {
       <PageHeader
         title="İş Emirleri"
         extra={
-          canPlan && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrder({})}>
-              Yeni İş Emri
-            </Button>
-          )
+          <Space wrap style={{ marginInlineStart: 'auto' }}>
+            <Input
+              allowClear
+              prefix={<SearchOutlined style={{ color: '#8a8fa8' }} />}
+              aria-label="İş emri ara"
+              placeholder="Kod veya başlık ara..."
+              style={{ width: 200 }}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onPressEnter={() => withReset(setSearch)(searchInput.trim())}
+            />
+            <Select<WorkOrderStatus[]>
+              mode="multiple"
+              allowClear
+              placeholder="Tüm durumlar"
+              maxTagCount="responsive"
+              style={{ width: 190 }}
+              options={STATUS_OPTIONS}
+              value={status}
+              onChange={withReset(setStatus)}
+            />
+            <TeamSelect<number[]>
+              aria-label="Ekip filtresi"
+              mode="multiple"
+              maxTagCount="responsive"
+              value={teamIds}
+              onChange={withReset(setTeamIds)}
+              placeholder="Tüm ekipler"
+              style={{ width: 170 }}
+            />
+            {canPlan && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrder(true)}>
+                Yeni İş Emri
+              </Button>
+            )}
+          </Space>
         }
       />
 
@@ -325,115 +341,65 @@ export default function WorkOrdersPage() {
 
       <Card
         className="page-card dash-card"
-        title={view === 'map' ? 'İş Emri Haritası' : data ? `İş Emri Listesi (${data.total})` : 'İş Emri Listesi'}
+        title={data ? `İş Emri Listesi (${data.total})` : 'İş Emri Listesi'}
         extra={
           <Space wrap>
-            <Segmented
-              aria-label="İş emri görünümü"
-              value={view}
-              onChange={setView}
-              options={[{ label: 'Liste', value: 'list' }, { label: 'Harita', value: 'map' }]}
+            <Select<WorkOrderPriority[]>
+              aria-label="Öncelik filtresi"
+              mode="multiple"
+              maxTagCount="responsive"
+              allowClear
+              placeholder="Tüm öncelikler"
+              style={{ width: 150 }}
+              options={PRIORITY_OPTIONS}
+              value={priorities}
+              onChange={withReset(setPriorities)}
             />
+            <Checkbox checked={todayOnly} onChange={(e) => withReset(setTodayOnly)(e.target.checked)}>
+              Son tarihi bugün
+            </Checkbox>
+            <Checkbox checked={overdue} onChange={(e) => withReset(setOverdue)(e.target.checked)}>
+              Sadece gecikenler
+            </Checkbox>
           </Space>
         }
       >
-        <Space wrap role="group" aria-label="İş emri filtreleri" style={{ marginBottom: 16 }}>
-          <Input
-            allowClear
-            prefix={<SearchOutlined style={{ color: '#8a8fa8' }} />}
-            aria-label="İş emri ara"
-            placeholder="Kod veya başlık ara..."
-            style={{ width: 200 }}
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onPressEnter={() => withReset(setSearch)(searchInput.trim())}
-          />
-          <Select<WorkOrderStatus[]>
-            aria-label="Durum filtresi"
-            mode="multiple"
-            allowClear
-            placeholder="Tüm durumlar"
-            maxTagCount="responsive"
-            style={{ width: 190 }}
-            options={STATUS_OPTIONS}
-            value={status}
-            onChange={withReset(setStatus)}
-          />
-          <TeamSelect<number[]>
-            aria-label="Ekip filtresi"
-            mode="multiple"
-            maxTagCount="responsive"
-            value={teamIds}
-            onChange={withReset(setTeamIds)}
-            placeholder="Tüm ekipler"
-            style={{ width: 190 }}
-          />
-          <Select<WorkOrderPriority[]>
-            aria-label="Öncelik filtresi"
-            mode="multiple"
-            maxTagCount="responsive"
-            allowClear
-            placeholder="Tüm öncelikler"
-            style={{ width: 150 }}
-            options={PRIORITY_OPTIONS}
-            value={priorities}
-            onChange={withReset(setPriorities)}
-          />
-          <Checkbox checked={todayOnly} onChange={(e) => withReset(setTodayOnly)(e.target.checked)}>
-            Son tarihi bugün
-          </Checkbox>
-          <Checkbox checked={overdue} onChange={(e) => withReset(setOverdue)(e.target.checked)}>
-            Sadece gecikenler
-          </Checkbox>
-        </Space>
-        {view === 'map' ? (
-          <WorkOrdersMapView
-            filters={filters}
-            restored={restored}
-            onCreateAt={canPlan ? (location) => setNewOrder({ location }) : undefined}
-            onOpenDetail={(snapshot) => {
-              queryClient.setQueryData(returnKey, { ...snapshot, scrollY: window.scrollY });
-            }}
-          />
-        ) : (
-          <Table<WorkOrder>
-            rowKey="id"
-            scroll={{ x: 1000 }}
-            columns={columns}
-            dataSource={data?.data}
-            loading={isFetching}
-            locale={{ emptyText: 'Kayıt bulunamadı' }}
-            rowClassName={(r) => (r.isOverdue ? 'row-overdue' : '')}
-            onChange={(_, __, sorter) => {
-              const s = sorter as SorterResult<WorkOrder>;
-              const field = s.column ? ((s.column as { dataIndex?: string }).dataIndex as SortBy) : 'createdAt';
-              setSort({ sortBy: field, sortOrder: s.order === 'ascend' ? 'asc' : 'desc' });
-            }}
-            pagination={{
-              current: page,
-              pageSize,
-              total: data?.total ?? 0,
-              showSizeChanger: true,
-              pageSizeOptions: [10, 20, 50],
-              onChange: (newPage, newPageSize) => {
-                if (newPageSize !== pageSize) {
-                  setPageSize(newPageSize);
-                  setPage(1);
-                } else {
-                  setPage(newPage);
-                }
-              },
-            }}
-          />
-        )}
+        <Table<WorkOrder>
+          rowKey="id"
+          scroll={{ x: 1000 }}
+          columns={columns}
+          dataSource={data?.data}
+          loading={isFetching}
+          locale={{ emptyText: 'Kayıt bulunamadı' }}
+          rowClassName={(r) => (r.isOverdue ? 'row-overdue' : '')}
+          onChange={(_, __, sorter) => {
+            const s = sorter as SorterResult<WorkOrder>;
+            const field = s.column ? ((s.column as { dataIndex?: string }).dataIndex as SortBy) : 'createdAt';
+            setSort({ sortBy: field, sortOrder: s.order === 'ascend' ? 'asc' : 'desc' });
+          }}
+          pagination={{
+            current: page,
+            pageSize,
+            total: data?.total ?? 0,
+            showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50],
+            onChange: (newPage, newPageSize) => {
+              if (newPageSize !== pageSize) {
+                setPageSize(newPageSize);
+                setPage(1);
+              } else {
+                setPage(newPage);
+              }
+            },
+          }}
+        />
       </Card>
 
       {canPlan && (
         <WorkOrderFormModal
-          open={newOrder !== null}
+          open={newOrder}
           workOrder={null}
-          initialLocation={newOrder?.location}
-          onClose={() => setNewOrder(null)}
+          onClose={() => setNewOrder(false)}
         />
       )}
     </>

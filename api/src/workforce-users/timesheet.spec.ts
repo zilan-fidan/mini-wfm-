@@ -10,6 +10,7 @@ describe('Personel aylık puantaj API', () => {
   const pipe = new ValidationPipe({ whitelist: true, transform: true });
   const run = async (id: string, query: Record<string, string>) => {
     const parsedId = await new ParseIntPipe().transform(id, { type: 'param', data: 'id' });
+    if (parsedId == null) throw new BadRequestException('Geçersiz personel ID');
     const dto = await pipe.transform(query, { type: 'query', metatype: TimesheetQueryDto });
     return controller.getTimesheet(parsedId, dto);
   };

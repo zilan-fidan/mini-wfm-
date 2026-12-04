@@ -1,0 +1,23 @@
+.map-page {
+  position: relative;
+  height: 100%;
+}
+
+.map-page__messages {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  width: min(360px, calc(100% - 68px));
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.map-page__messages > * {
+  pointer-events: auto;
+}
+
+.map-page__selection {
+  border-radius: 8px;
+  padding: 12px;
+  box-shadow: 0 3px 12px rgba(28, 37, 65, 0.18);
+}
