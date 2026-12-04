@@ -16,11 +16,15 @@ import { AuthModule } from './auth/auth.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
+import { RedisModule } from './common/redis/redis.module';
+import { GeoModule } from './geo/geo.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     CorrelationModule,
+    RedisModule,
+    GeoModule,
     ShiftsModule,
     WorkOrdersModule,
 

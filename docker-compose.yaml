@@ -1,5 +1,5 @@
 # Kullanım:
-#   docker compose up -d                          → yalnız altyapı (PostgreSQL + RabbitMQ); uygulamalar yerelde pnpm start:dev ile çalışır
+#   docker compose up -d                          → yalnız altyapı (PostgreSQL + RabbitMQ + Redis); uygulamalar yerelde pnpm start:dev ile çalışır
 #   docker compose --profile app up -d --build    → tüm backend (altyapı + workforce-service + notification-service + api)
 #
 # Profili olmayan servisler her zaman açılır; "app" profilindekiler yalnız --profile app verilince açılır.
@@ -39,6 +39,17 @@ services:
       retries: 10
       start_period: 10s
 
+  redis:
+    image: redis:7
+    container_name: mini-wfm-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   rabbitmq:
     # "-management" etiketi yönetim arayüzünü içerir: http://localhost:15672 (wfm / wfm)
     image: rabbitmq:4-management
@@ -77,6 +88,7 @@ services:
       <<: *db-env
       NODE_ENV: production
       PORT: 4001
+      REDIS_URL: redis://redis:6379
     depends_on:
       postgres:
         condition: service_healthy
@@ -126,6 +138,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      REDIS_URL: redis://redis:6379
       WORKFORCE_SERVICE_HOST: workforce-service
       WORKFORCE_SERVICE_PORT: 4001
       NOTIFICATION_SERVICE_HOST: notification-service

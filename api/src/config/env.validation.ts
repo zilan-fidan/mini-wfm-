@@ -4,6 +4,8 @@ import * as Joi from 'joi';
 export type ApiEnv = {
   NODE_ENV: 'development' | 'production' | 'test';
   PORT: number;
+  REDIS_URL: string;
+  NOMINATIM_BASE_URL?: string;
   WORKFORCE_SERVICE_HOST: string;
   WORKFORCE_SERVICE_PORT: number;
   NOTIFICATION_SERVICE_HOST: string;
@@ -16,6 +18,12 @@ export const envValidationSchema = Joi.object<ApiEnv>({
   NODE_ENV: Joi.string()
     .valid('development', 'production', 'test')
     .default('development'),
+
+  REDIS_URL: Joi.string()
+    .uri({ scheme: ['redis', 'rediss'] })
+    .default('redis://127.0.0.1:6379'),
+
+  NOMINATIM_BASE_URL: Joi.string().uri({ scheme: ['http', 'https'] }),
 
   PORT: Joi.number().port().default(3000),
 

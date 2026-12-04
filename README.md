@@ -9,7 +9,7 @@ Mini WFM, ekiplerin ve personellerin yönetildiği başlangıç seviyesinde bir 
 | `workforce-service` | NestJS (TCP microservice), TypeORM | İş kuralları ve veritabanı; iş emri olaylarını RabbitMQ'ya yayınlar |
 | `notification-service` | NestJS (RabbitMQ + TCP microservice), TypeORM | Olaylardan bildirim üretir ve bildirimleri listeler |
 
-Docker içinde PostgreSQL ve RabbitMQ kullanılır.
+Docker içinde PostgreSQL, RabbitMQ ve Redis kullanılır.
 
 ## Mimari
 
@@ -103,11 +103,11 @@ docker compose --profile app logs -f api # logları izler
 docker compose --profile app down        # tümünü kapatır, veriler korunur
 ```
 
-Yerel geliştirmede yalnız altyapıyı açmak için `docker compose up -d` yeterlidir; `app` profilindeki servisler bu komutla açılmaz. Uygulama container'ları çalışırken yerelde `pnpm start:dev` açarsanız portlar (3000) çakışır; önce `docker compose --profile app stop api workforce-service notification-service` ile durdurun.
+Yerel geliştirmede yalnız altyapıyı (PostgreSQL, RabbitMQ ve Redis) açmak için `docker compose up -d` yeterlidir; `app` profilindeki servisler bu komutla açılmaz. Uygulama container'ları çalışırken yerelde `pnpm start:dev` açarsanız portlar (3000) çakışır; önce `docker compose --profile app stop api workforce-service notification-service` ile durdurun.
 
 ## Çalıştırma
 
-**Sıra önemlidir:** `docker compose up -d` (PostgreSQL + RabbitMQ) → `workforce-service` → `notification-service` → `api` → `web`. Her biri için ayrı bir terminal açın.
+**Sıra önemlidir:** `docker compose up -d` (PostgreSQL + RabbitMQ + Redis) → `workforce-service` → `notification-service` → `api` → `web`. Her biri için ayrı bir terminal açın.
 
 ```bash
 # Terminal 1: iş kuralları servisi (açılışta migration'ları çalıştırır)
@@ -131,7 +131,7 @@ pnpm dev
 
 Her şeyin ayakta olduğunu kontrol etmek için:
 
-1. `http://localhost:3000/api/health` adresi `pong` döndürmeli. Bu, `api` ile `workforce-service` arasındaki bağlantıyı doğrular.
+1. `http://localhost:3000/api/health` adresi `{"workforce":"pong","redis":"up"}` döndürmeli. Bu, `api` ile `workforce-service` arasındaki bağlantıyı doğrular.
 2. `http://localhost:5173` adresinde arayüz açılmalı ve sol menüde **Ekipler** ile **Personeller** görünmeli.
 3. API'yi elle denemek için Swagger: `http://localhost:3000/docs`.
 
@@ -146,6 +146,7 @@ Her şeyin ayakta olduğunu kontrol etmek için:
 | `5672` | RabbitMQ | AMQP | workforce-service yayınlar, notification-service tüketir |
 | `15672` | RabbitMQ yönetim arayüzü | HTTP | `http://localhost:15672` · kullanıcı/parola `wfm` / `wfm` |
 | `5433` | PostgreSQL | TCP | Container içinde `5432`, bilgisayarda `5433` |
+| `6379` | Redis | TCP | Bilgisayardan `127.0.0.1:6379`, Compose ağında `redis:6379` |
 
 PostgreSQL bağlantı bilgileri (DBeaver vb. için):
 
@@ -348,7 +349,7 @@ docker compose logs -f postgres  # logları izler
 
 ```text
 mini-wfm/
-├── docker-compose.yaml        # PostgreSQL + RabbitMQ; "app" profili: api + servisler
+├── docker-compose.yaml        # PostgreSQL + RabbitMQ + Redis; "app" profili: api + servisler
 ├── web/
 │   └── src/
 │       ├── api/               # HTTP istekleri (axios)
@@ -941,3 +942,21 @@ workforce-service'te TypeORM `logging: 'all'` açık olduğundan, rapor isteği 
 ### Testler
 
 [team-summary.integration.spec.ts](workforce-service/src/reports/team-summary.integration.spec.ts) gerçek PostgreSQL'de, ayrı bir şemada bilinen bir veri seti kurar ve şunları kontrol eder: durum ve geciken sayıları, aralık sınırları (`from` dahil, `to` hariç), kısmen aralığa giren vardiyaların kırpılması, verisi olmayan ekibin 0 ile gelmesi, 3 ekipte de 23 ekipte de tek sorgu çalışması ve geçersiz aralıkların reddedilmesi. API'deki query doğrulaması [team-summary.spec.ts](api/src/reports/team-summary.spec.ts) dosyasında test edilir.
+
+
+## Redis anahtarları
+
+| Anahtar | Değer | TTL |
+| --- | --- | --- |
+| `geo:geocode:v1:<normalize-sorgu>` | JSON adres sonuç dizisi | Sonuç varsa 30 gün (2.592.000 sn), boş diziyse 1 gün (86.400 sn) |
+
+Sorgu kırpılır, art arda gelen boşluklar teke indirilir ve Türkçe kurallarla küçük harfe çevrilir. Redis varsayılan adresi yerelde `redis://127.0.0.1:6379`, Compose ağı içinde `redis://redis:6379` olur. İki servis de Redis kapalıyken açılabilir.
+
+### Adres aramasını doğrulama
+
+1. `docker compose up -d redis` ile Redis'i açın. `docker compose exec redis redis-cli` içinde sırasıyla `SET mini-wfm:deneme merhaba EX 60`, `GET mini-wfm:deneme`, `TTL mini-wfm:deneme` ve `DEL mini-wfm:deneme` çalıştırın.
+2. API'nin `.env` dosyasında `NOMINATIM_BASE_URL` değerini kullanacağınız Nominatim örneğine ayarlayın ve API'yi yeniden başlatın. Bu ayar boşsa önbellekte bulunmayan aramalar HTTP 503 döner. Kamusal örneği seçerseniz aramaları kullanıcı başlatmalı, sonuçların gösterildiği yerde OpenStreetMap atfı yer almalı ve uygulama genelinde saniyede en fazla bir istek gönderilmelidir. Yazarken otomatik tamamlama için kamusal örnek kullanılamaz. [Nominatim kullanım politikası](https://operations.osmfoundation.org/policies/nominatim/)
+3. Swagger'da yetkilendikten sonra `GET /api/geo/geocode?q=İSTİKLAL%20CADDESİ` isteğini iki kez gönderin. Önbellek başlangıçta boşsa sırasıyla `provider` ve `cache` beklenir. Kalan süreyi `docker compose exec redis redis-cli TTL 'geo:geocode:v1:istiklal caddesi'` ile kontrol edin.
+4. `docker compose stop redis` ile Redis'i durdurun. `/api/health` yanıtında `redis: "down"` görünür. Sağlayıcı erişilebiliyorsa aynı adres her seferinde `source: "provider"` ile döner. `docker compose start redis` ile Redis'i yeniden açın.
+
+İstek aralığı tek API sürecinin belleğinde tutulur. Birden fazla API kopyasında uygulama genelindeki sınırı korumak için paylaşılan bir hız sınırlayıcı veya tek bir sağlayıcı kuyruğu gerekir.
