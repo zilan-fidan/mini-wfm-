@@ -5,10 +5,21 @@ import type { WorkforceUser } from '../types/workforce-user';
 
 export async function listTeams(
   params?: ListTeamsParams,
+  signal?: AbortSignal,
 ): Promise<PaginatedResponse<Team>> {
-  const { data } = await http.get<PaginatedResponse<Team>>('/teams', {params,
-  });
+  const { data } = await http.get<PaginatedResponse<Team>>('/teams', { params, signal });
   return data;
+}
+
+export async function listTeamOptions(signal?: AbortSignal) {
+  const first = await listTeams({ page: 1, limit: 100 }, signal);
+  const following = await Promise.all(
+    Array.from({ length: Math.max(0, Math.ceil(first.total / first.limit) - 1) }, (_, index) =>
+      listTeams({ page: index + 2, limit: first.limit }, signal)),
+  );
+  return [first, ...following].flatMap(({ data }) =>
+    data.map(({ id, name }) => ({ value: id, label: name })),
+  );
 }
 
 export async function getTeam(id: number | string): Promise<TeamDetail> {

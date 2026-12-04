@@ -25,6 +25,14 @@ export type WorkOrder = {
 export type MapWorkOrder = Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority' | 'isOverdue'> & {
   location: WorkOrderLocation;
   teamId: number | null;
+  teamName: string | null;
+};
+
+export type WorkOrdersMapFilters = {
+  status: WorkOrderStatus[];
+  priority?: WorkOrderPriority;
+  teamId?: number;
+  overdue: boolean;
 };
 
 export type WorkOrdersMapResponse = {

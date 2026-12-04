@@ -156,13 +156,16 @@ export class WorkOrdersService {
 
   async findMapWorkOrders({ minLng, minLat, maxLng, maxLat, ...filters }: MapWorkOrdersQuery) {
     const limit = 2000;
-    const qb = this.locatedWorkOrders().andWhere(
-      'ST_Intersects(wo.location::geometry, ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326))',
-      { minLng, minLat, maxLng, maxLat },
-    );
+    const qb = this.locatedWorkOrders()
+      .leftJoin('wo.team', 'team')
+      .addSelect('team.name', 'teamName')
+      .andWhere(
+        'ST_Intersects(wo.location::geometry, ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326))',
+        { minLng, minLat, maxLng, maxLat },
+      );
     this.applyFilters(qb, filters);
 
-    const rows = await qb.orderBy('wo.id', 'ASC').limit(limit + 1).getRawMany<WorkOrderMapRow>();
+    const rows = await qb.orderBy('wo.id', 'ASC').limit(limit + 1).getRawMany<WorkOrderMapRow & { teamName: string | null }>();
     return { items: rows.slice(0, limit).map(mapWorkOrder), truncated: rows.length > limit };
   }
 

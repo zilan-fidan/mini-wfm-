@@ -1,36 +1,16 @@
 import { divIcon, marker, markerClusterGroup } from 'leaflet';
-import type { LatLngTuple } from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
-import { useEffect, useMemo } from 'react';
-import { useMap } from 'react-leaflet';
-import type { WorkOrder } from '../types/work-order';
+import { useEffect, useState } from 'react';
+import { Popup, useMap } from 'react-leaflet';
+import { Link } from 'react-router';
+import type { MapWorkOrder } from '../types/work-order';
+import { PRIORITY_LABELS } from '../utils/work-order';
+import { StatusBadge } from './WorkOrderTags';
 
-const icons = {
-  regular: divIcon({ className: 'work-order-pin', iconSize: [20, 20] }),
-  overdue: divIcon({ className: 'work-order-pin work-order-pin--overdue', iconSize: [20, 20] }),
-  selected: divIcon({ className: 'work-order-pin work-order-pin--selected', iconSize: [24, 24] }),
-  selectedOverdue: divIcon({
-    className: 'work-order-pin work-order-pin--overdue work-order-pin--selected',
-    iconSize: [24, 24],
-  }),
-};
-
-type Props = {
-  markers: { order: Pick<WorkOrder, 'id' | 'code' | 'title' | 'isOverdue'>; point: LatLngTuple }[];
-  selectedId: number | null;
-  onSelect: (id: number) => void;
-};
-
-export default function WorkOrderMarkerClusters({ markers, selectedId, onSelect }: Props) {
+export default function WorkOrderMarkerClusters({ orders }: { orders: MapWorkOrder[] }) {
   const map = useMap();
-  const layers = useMemo(() => markers.map(({ order, point }) => ({
-    order,
-    layer: marker(point, {
-      icon: order.isOverdue ? icons.overdue : icons.regular,
-      title: `${order.code} · ${order.title}`,
-    }).on('click', () => onSelect(order.id)),
-  })), [markers, onSelect]);
+  const [selected, setSelected] = useState<MapWorkOrder | null>(null);
 
   useEffect(() => {
     const group = markerClusterGroup({
@@ -42,23 +22,38 @@ export default function WorkOrderMarkerClusters({ markers, selectedId, onSelect 
         iconSize: [36, 36],
       }),
     });
-    group.addLayers(layers.map(({ layer }) => layer));
+
+    group.addLayers(orders.map((order) => marker([order.location.lat, order.location.lng], {
+      icon: divIcon({
+        className: `work-order-pin work-order-pin--${order.priority.toLowerCase()}${order.isOverdue ? ' work-order-pin--overdue' : ''}`,
+        iconSize: [20, 20],
+      }),
+      title: `${order.code} · ${order.title} · ${PRIORITY_LABELS[order.priority]}${order.isOverdue ? ' · Gecikti' : ''}`,
+    }).on('click', () => setSelected(order))));
     group.addTo(map);
     return () => {
       map.removeLayer(group);
       group.clearLayers();
     };
-  }, [map, layers]);
+  }, [map, orders]);
 
-  useEffect(() => {
-    for (const { order, layer } of layers) {
-      const isSelected = order.id === selectedId;
-      const icon = order.isOverdue
-        ? (isSelected ? icons.selectedOverdue : icons.overdue)
-        : (isSelected ? icons.selected : icons.regular);
-      if (layer.getIcon() !== icon) layer.setIcon(icon);
-    }
-  }, [layers, selectedId]);
+  if (!selected) return null;
+  const order = orders.find(({ id }) => id === selected.id) ?? selected;
 
-  return null;
+  return (
+    <Popup
+      key={order.id}
+      position={[order.location.lat, order.location.lng]}
+      offset={[0, -10]}
+      eventHandlers={{ remove: () => setSelected((current) => current?.id === order.id ? null : current) }}
+    >
+      <div className="work-order-map-popup">
+        <strong>{order.code}</strong>
+        <span>{order.title}</span>
+        <span><StatusBadge status={order.status} /></span>
+        <span>{order.teamName ?? 'Ekibe atanmadı'}</span>
+        <Link to={`/work-orders/${order.id}`}>Detaya git</Link>
+      </div>
+    </Popup>
+  );
 }

@@ -248,7 +248,7 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
       expect(items[0]).toEqual({
         id: expect.any(Number), code: 'GEO-inside', title: 'GEO-inside',
         status: WorkOrderStatus.ASSIGNED, priority: WorkOrderPriority.HIGH,
-        teamId: teamA.id, isOverdue: true, location: inside,
+        teamId: teamA.id, teamName: teamA.name, isOverdue: true, location: inside,
       });
     });
 

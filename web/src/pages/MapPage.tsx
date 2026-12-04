@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Flex, theme, Typography } from 'antd';
+import { useEffect, useState } from 'react';
+import { Alert, Button, Checkbox, Flex, Select, theme } from 'antd';
 import { isAxiosError } from 'axios';
 import type { LatLngTuple } from 'leaflet';
 import { useMap } from 'react-leaflet';
-import { Link } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { listTeamOptions } from '../api/teams.api';
 import WorkOrderMap, { type MapViewport } from '../components/WorkOrderMap';
 import WorkOrderMarkerClusters from '../components/WorkOrderMarkerClusters';
-import { OverdueBadge, PriorityBadge, StatusBadge } from '../components/WorkOrderTags';
+import type { MapWorkOrder, WorkOrdersMapFilters } from '../types/work-order';
+import { PRIORITY_OPTIONS, STATUS_OPTIONS } from '../utils/work-order';
 import { useWorkOrdersMap } from '../hooks/useWorkOrdersMap';
 import './MapPage.css';
 
@@ -15,6 +18,33 @@ const EMPTY_POINTS: LatLngTuple[] = [];
 const ZOOM_WARNING = 'Bu alanda çok fazla iş emri var, yakınlaştırın';
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+
+const EMPTY_ORDERS: MapWorkOrder[] = [];
+
+function readFilters(params: URLSearchParams): WorkOrdersMapFilters {
+  const statuses = params.getAll('status');
+  const priority = PRIORITY_OPTIONS.find(({ value }) => value === params.get('priority'))?.value;
+  const team = params.get('teamId') ?? '';
+  const teamId = /^\d+$/.test(team) ? Number(team) : 0;
+  return {
+    status: STATUS_OPTIONS.map(({ value }) => value).filter((value) => statuses.includes(value)),
+    priority,
+    teamId: Number.isSafeInteger(teamId) && teamId > 0 && teamId <= 2147483647 ? teamId : undefined,
+    overdue: params.get('overdue') === 'true',
+  };
+}
+
+function writeFilters(params: URLSearchParams, filters: WorkOrdersMapFilters) {
+  const next = new URLSearchParams(params);
+  for (const key of ['status', 'priority', 'teamId', 'overdue']) next.delete(key);
+  for (const { value } of STATUS_OPTIONS) {
+    if (filters.status.includes(value)) next.append('status', value);
+  }
+  if (filters.priority) next.set('priority', filters.priority);
+  if (filters.teamId) next.set('teamId', String(filters.teamId));
+  if (filters.overdue) next.set('overdue', 'true');
+  return next;
+}
 
 type VisibleArea = { bbox: string | null };
 
@@ -60,14 +90,27 @@ function TrackVisibleArea({ onChange }: { onChange: (area: VisibleArea) => void 
 
 export default function MapPage() {
   const [area, setArea] = useState<VisibleArea>();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const filters = readFilters(params);
+  const canonicalParams = writeFilters(params, filters).toString();
+  const currentParams = params.toString();
+
+  useEffect(() => {
+    if (canonicalParams !== currentParams) setParams(canonicalParams, { replace: true });
+  }, [canonicalParams, currentParams, setParams]);
+
+  const updateFilters = (changes: Partial<WorkOrdersMapFilters>) => {
+    const next = writeFilters(params, { ...filters, ...changes });
+    if (next.toString() !== currentParams) setParams(next);
+  };
+
   const { token } = theme.useToken();
-  const { data, error, isFetching, refetch } = useWorkOrdersMap(area?.bbox ?? null);
-  const markers = useMemo(() => (data?.items ?? []).map((order) => ({
-    order,
-    point: [order.location.lat, order.location.lng] satisfies LatLngTuple,
-  })), [data]);
-  const selected = data?.items.find(({ id }) => id === selectedId);
+  const teams = useQuery({
+    queryKey: ['teams', 'options'],
+    queryFn: ({ signal }) => listTeamOptions(signal),
+    staleTime: 5 * 60 * 1000,
+  });
+  const { data, error, isFetching, refetch } = useWorkOrdersMap(area?.bbox ?? null, filters);
   const zoomRejected = isAxiosError(error) && error.response?.status === 400
     && error.response.data?.message === 'Haritayı yakınlaştırın';
   const showZoomWarning = area?.bbox === null || data?.truncated || zoomRejected;
@@ -76,9 +119,51 @@ export default function MapPage() {
     <section className="map-page" aria-label="İş emri haritası">
       <WorkOrderMap points={EMPTY_POINTS} initialViewport={ISTANBUL} size="full" tileUrl={TILE_URL} attribution={ATTRIBUTION}>
         <TrackVisibleArea onChange={setArea} />
-        <WorkOrderMarkerClusters markers={markers} selectedId={selectedId} onSelect={setSelectedId} />
+        <WorkOrderMarkerClusters key={JSON.stringify(filters)} orders={data?.items ?? EMPTY_ORDERS} />
       </WorkOrderMap>
       <div className="map-page__messages">
+        <div className="map-page__filters" style={{ background: token.colorBgElevated }} role="group" aria-label="Harita filtreleri">
+          <Flex wrap gap={8}>
+            <Select
+              mode="multiple"
+              aria-label="Durum"
+              placeholder="Tüm durumlar"
+              allowClear
+              options={STATUS_OPTIONS}
+              value={filters.status}
+              onChange={(status) => updateFilters({ status })}
+              maxTagCount="responsive"
+            />
+            <Select
+              aria-label="Öncelik"
+              placeholder="Tüm öncelikler"
+              allowClear
+              options={PRIORITY_OPTIONS}
+              value={filters.priority}
+              onChange={(priority) => updateFilters({ priority })}
+            />
+            <Select
+              aria-label="Ekip"
+              placeholder="Tüm ekipler"
+              allowClear
+              showSearch              optionFilterProp="label"
+              options={teams.data}
+              loading={teams.isPending}
+              value={filters.teamId}
+              onChange={(teamId) => updateFilters({ teamId })}
+            />
+          </Flex>
+          <Checkbox checked={filters.overdue} onChange={(event) => updateFilters({ overdue: event.target.checked })}>
+            Yalnızca gecikenler
+          </Checkbox>
+          {teams.isError && (
+            <Alert
+              type="warning"
+              message="Ekipler yüklenemedi."
+              action={<Button size="small" onClick={() => void teams.refetch()}>Tekrar dene</Button>}
+            />
+          )}
+        </div>
         {showZoomWarning ? (
           <Alert type="warning" showIcon message={ZOOM_WARNING} />
         ) : error ? (
@@ -91,23 +176,16 @@ export default function MapPage() {
         ) : isFetching ? (
           <Alert type="info" message="İş emirleri yükleniyor…" />
         ) : null}
-        {selected && (
-          <div className="map-page__selection" style={{ background: token.colorBgElevated }}>
-            <Flex vertical gap={8}>
-              <Flex align="center" justify="space-between" gap={8}>
-                <Link to={`/work-orders/${selected.id}`}>{selected.code}</Link>
-                <Button size="small" type="text" onClick={() => setSelectedId(null)}>Kapat</Button>
-              </Flex>
-              <Typography.Text strong>{selected.title}</Typography.Text>
-              <Flex wrap gap={4}>
-                <StatusBadge status={selected.status} />
-                <PriorityBadge priority={selected.priority} />
-                {selected.isOverdue && <OverdueBadge />}
-              </Flex>
-            </Flex>
-          </div>
-        )}
       </div>
+      <ul className="map-page__legend" aria-label="Harita işaretçileri" style={{ background: token.colorBgElevated }}>
+        {PRIORITY_OPTIONS.map(({ value, label }) => (
+          <li key={value}>
+            <span className={`work-order-pin work-order-pin--${value.toLowerCase()}`} aria-hidden="true" />
+            {label}
+          </li>
+        ))}
+        <li><span className="work-order-pin work-order-pin--overdue" aria-hidden="true" />Geciken iş</li>
+      </ul>
     </section>
   );
 }

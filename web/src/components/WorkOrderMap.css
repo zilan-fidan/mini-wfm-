@@ -21,16 +21,30 @@
   box-shadow: 0 1px 5px #172b4d66;
 }
 
-.work-order-pin {
-  background: #155eef;
+.work-order-pin--low {
+  background: #64748b;
+}
+
+.work-order-pin--medium {
+  background: #2563eb;
+}
+
+.work-order-pin--high {
+  background: #d97706;
+}
+
+.work-order-pin--urgent {
+  background: #be185d;
 }
 
 .work-order-pin--overdue {
-  background: #b42318;
+  outline: 3px solid #dc2626;
 }
 
-.work-order-pin--selected {
-  outline: 2px solid #182230;
+.work-order-map-popup {
+  display: grid;
+  gap: 5px;
+  min-width: 148px;
 }
 
 .work-order-pin-cluster {
