@@ -1,6 +1,6 @@
 import { http } from './http';
 import type { PaginatedResponse } from '../types/pagination';
-import type {ChangeStatusPayload,CreateWorkOrderPayload,ListWorkOrdersParams,TeamSuggestions,UpdateWorkOrderPayload,WorkOrder,WorkOrderDetail,WorkOrderHistoryItem,WorkOrderLocation,WorkOrdersMapFilters,WorkOrdersMapResponse,} from '../types/work-order';
+import type {ChangeStatusPayload,CreateWorkOrderPayload,ListWorkOrdersParams,TeamSuggestions,UpdateWorkOrderPayload,WorkOrder,WorkOrderDetail,WorkOrderRecord,WorkOrderHistoryItem,WorkOrderLocation,WorkOrdersMapFilters,WorkOrdersMapResponse,} from '../types/work-order';
 
 export async function listWorkOrders(params: ListWorkOrdersParams, signal?: AbortSignal): Promise<PaginatedResponse<WorkOrder>> {
   const { data } = await http.get<PaginatedResponse<WorkOrder>>('/work-orders', {
@@ -29,18 +29,18 @@ export async function getWorkOrder(id: number | string): Promise<WorkOrderDetail
   return data;
 }
 
-export async function createWorkOrder(payload: CreateWorkOrderPayload): Promise<WorkOrderDetail> {
-  const { data } = await http.post<WorkOrderDetail>('/work-orders', payload);
+export async function createWorkOrder(payload: CreateWorkOrderPayload): Promise<WorkOrderRecord> {
+  const { data } = await http.post<WorkOrderRecord>('/work-orders', payload);
   return data;
 }
 
-export async function updateWorkOrder(id: number, payload: UpdateWorkOrderPayload): Promise<WorkOrderDetail> {
-  const { data } = await http.patch<WorkOrderDetail>(`/work-orders/${id}`, payload);
+export async function updateWorkOrder(id: number, payload: UpdateWorkOrderPayload): Promise<WorkOrderRecord> {
+  const { data } = await http.patch<WorkOrderRecord>(`/work-orders/${id}`, payload);
   return data;
 }
 
-export async function changeWorkOrderStatus(id: number, payload: ChangeStatusPayload): Promise<WorkOrderDetail> {
-  const { data } = await http.patch<WorkOrderDetail>(`/work-orders/${id}/status`, payload);
+export async function changeWorkOrderStatus(id: number, payload: ChangeStatusPayload): Promise<WorkOrderRecord> {
+  const { data } = await http.patch<WorkOrderRecord>(`/work-orders/${id}/status`, payload);
   return data;
 }
 

@@ -6,6 +6,7 @@ import { WorkOrderStatusHistory } from './entities/work-order-status-history.ent
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { RpcException } from '@nestjs/microservices';
 import {WORK_ORDER_TRANSITIONS,WORK_ORDER_STATUS_LABELS,} from './constants/work-order-transitions';
+import { TeamZone } from '../teams/entities/team-zone.entity';
 import { Team } from '../teams/entities/team.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
 import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
@@ -262,6 +263,21 @@ export class WorkOrdersService {
   // 2. ID ile iş emri bulma
   async findOneWorkOrder(id: number, ): Promise<WorkOrder | null> {
     return this.workOrderRepository.findOne({ where: { id },});
+  }
+
+  async findWorkOrderDetail(id: number) {
+    const { entities, raw } = await this.workOrderRepository.createQueryBuilder('wo')
+      .addSelect((subquery) => subquery
+        .select("json_build_object('teamId', team.id, 'teamName', team.name)")
+        .from(TeamZone, 'zone')
+        .innerJoin('zone.team', 'team')
+        .where('ST_Covers(zone.area::geometry, wo.location::geometry)')
+        .orderBy('team.id', 'ASC')
+        .limit(1), 'zone')
+      .where('wo.id = :id', { id })
+      .getRawAndEntities<{ zone: { teamId: number; teamName: string } | null }>();
+
+    return entities.length ? { ...entities[0], zone: raw[0].zone } : null;
   }
 
     // İş emri güncelleme (optimistic locking)

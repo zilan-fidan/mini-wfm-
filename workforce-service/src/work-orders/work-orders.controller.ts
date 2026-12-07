@@ -130,7 +130,7 @@ async findOneWorkOrder(id: number) {
 
   // 2. Veritabanından iş emrini getir
   const workOrder =
-    await this.workOrdersService.findOneWorkOrder(id);
+    await this.workOrdersService.findWorkOrderDetail(id);
 
   // 3. İş emri bulunamadıysa 404 döndür
   if (!workOrder) {

@@ -41,10 +41,14 @@ export type WorkOrdersMapResponse = {
 };
 
 // Detay: ekip yerine teamId gelir
-export type WorkOrderDetail = Omit<WorkOrder, 'team' | 'isOverdue'> & {
+export type WorkOrderRecord = Omit<WorkOrder, 'team' | 'isOverdue'> & {
   teamId: number | null;
   overdueNotifiedAt: string | null;
   createdById: number;
+};
+
+export type WorkOrderDetail = WorkOrderRecord & {
+  zone: { teamId: number; teamName: string } | null;
 };
 
 export type ListWorkOrdersParams = {

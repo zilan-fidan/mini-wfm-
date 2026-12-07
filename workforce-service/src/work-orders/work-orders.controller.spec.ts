@@ -16,6 +16,7 @@ describe('WorkOrdersController', () => {
   const workOrdersService = {
     createWorkOrder: jest.fn(),
     findOneWorkOrder: jest.fn(),
+    findWorkOrderDetail: jest.fn(),
     updateWorkOrder: jest.fn(),
   };
 
@@ -64,6 +65,14 @@ describe('WorkOrdersController', () => {
       workOrdersService as unknown as WorkOrdersService,
       correlationContext as unknown as CorrelationContextService,
     );
+  });
+
+  it('iş emri detayında bölgeyi döndürür', async () => {
+    const detail = { ...makeWorkOrder(), zone: { teamId: 7, teamName: 'Saha A' } };
+    workOrdersService.findWorkOrderDetail.mockResolvedValue(detail);
+
+    await expect(controller.findOneWorkOrder(1)).resolves.toEqual(detail);
+    expect(workOrdersService.findWorkOrderDetail).toHaveBeenCalledWith(1);
   });
 
   describe('updateWorkOrder', () => {
