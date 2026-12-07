@@ -78,6 +78,7 @@ it('kapalı API’yi bekler, tek gönderim hatasında devam eder ve oturum yenil
     expect(peopleUrl.searchParams.get('isActive')).toBe('true');
     expect(peopleUrl.searchParams.get('limit')).toBe('2');
     expect(ordersUrl.searchParams.get('hasLocation')).toBe('true');
+    expect(ordersUrl.searchParams.get('sortOrder')).toBe('asc');
     expect(ordersUrl.searchParams.getAll('status')).toEqual(['OPEN', 'ASSIGNED', 'IN_PROGRESS']);
     expect(routes.filter(({ pathname }) => pathname === '/api/work-orders').map((url) => url.searchParams.get('page')))
       .toEqual(['1', '2']);

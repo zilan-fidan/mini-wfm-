@@ -7,11 +7,13 @@ import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { listTeamOptions } from '../api/teams.api';
 import { listZones, zonesQueryKey } from '../api/zones.api';
+import LiveStaffLayer from '../components/LiveStaffLayer';
 import TeamZoneLayers from '../components/TeamZoneLayers';
 import WorkOrderMap, { type MapViewport } from '../components/WorkOrderMap';
 import WorkOrderMarkerClusters from '../components/WorkOrderMarkerClusters';
 import type { MapWorkOrder, WorkOrdersMapFilters } from '../types/work-order';
 import { PRIORITY_OPTIONS, STATUS_OPTIONS } from '../utils/work-order';
+import { useLiveStaff } from '../hooks/useLiveStaff';
 import { useWorkOrdersMap } from '../hooks/useWorkOrdersMap';
 import './MapPage.css';
 
@@ -93,6 +95,7 @@ function TrackVisibleArea({ onChange }: { onChange: (area: VisibleArea) => void 
 export default function MapPage() {
   const [area, setArea] = useState<VisibleArea>();
   const [showZones, setShowZones] = useState(false);
+  const [showStaff, setShowStaff] = useState(false);
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
   const canonicalParams = writeFilters(params, filters).toString();
@@ -118,6 +121,7 @@ export default function MapPage() {
     queryFn: ({ signal }) => listZones(signal),
     enabled: showZones,
   });
+  const liveStaff = useLiveStaff(showStaff, filters.teamId);
   const { data, error, isFetching, refetch } = useWorkOrdersMap(area?.bbox ?? null, filters);
   const zoomRejected = isAxiosError(error) && error.response?.status === 400
     && error.response.data?.message === 'Haritayı yakınlaştırın';
@@ -129,6 +133,9 @@ export default function MapPage() {
         <TrackVisibleArea onChange={setArea} />
         {showZones && zones.data && <TeamZoneLayers zones={zones.data} teams={teams.data} />}
         <WorkOrderMarkerClusters key={JSON.stringify(filters)} orders={data?.items ?? EMPTY_ORDERS} />
+        {showStaff && liveStaff.data && (
+          <LiveStaffLayer staff={liveStaff.data} now={Math.max(liveStaff.dataUpdatedAt, liveStaff.errorUpdatedAt)} />
+        )}
       </WorkOrderMap>
       <div className="map-page__messages">
         <div className="map-page__filters" style={{ background: token.colorBgElevated }} role="group" aria-label="Harita filtreleri">
@@ -169,7 +176,17 @@ export default function MapPage() {
             <Checkbox checked={showZones} onChange={(event) => setShowZones(event.target.checked)}>
               Bölgeler
             </Checkbox>
+            <Checkbox checked={showStaff} onChange={(event) => setShowStaff(event.target.checked)}>
+              Canlı personel
+            </Checkbox>
           </Flex>
+          {showStaff && liveStaff.isError && (
+            <Alert
+              type="warning"
+              message="Canlı personel konumları yüklenemedi."
+              action={<Button size="small" onClick={() => void liveStaff.refetch()}>Tekrar dene</Button>}
+            />
+          )}
           {showZones && zones.isError && (
             <Alert
               type="warning"

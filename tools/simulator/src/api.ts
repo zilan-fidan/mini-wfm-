@@ -37,7 +37,7 @@ export class SimulatorApi {
   }
 
   async loadTargets(signal: AbortSignal): Promise<Target[]> {
-    const params = new URLSearchParams({ hasLocation: 'true', sortBy: 'createdAt', sortOrder: 'ASC' });
+    const params = new URLSearchParams({ hasLocation: 'true', sortBy: 'createdAt', sortOrder: 'asc' });
     for (const status of ['OPEN', 'ASSIGNED', 'IN_PROGRESS']) params.append('status', status);
     const orders = await this.list<WorkOrder>('work-orders', params, signal);
     return orders.flatMap(({ id, location }) => location ? [{ id, location }] : []);

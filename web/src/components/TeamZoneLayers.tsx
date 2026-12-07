@@ -1,5 +1,6 @@
 import { GeoJSON, Pane, Tooltip } from 'react-leaflet';
 import type { TeamZone } from '../api/zones.api';
+import { teamColor } from '../utils/team-color';
 
 type Props = {
   zones: TeamZone[];
@@ -13,7 +14,7 @@ export default function TeamZoneLayers({ zones, teams, background = false }: Pro
   return (
     <Pane name="team-zones" style={{ zIndex: 350, pointerEvents: background ? 'none' : undefined }}>
       {zones.map(({ id, teamId, area }) => {
-        const color = background ? '#64748b' : `hsl(${(teamId * 137.508) % 360} 70% 40%)`;
+        const color = background ? '#64748b' : teamColor(teamId);
         return (
           <GeoJSON
             key={`${id}:${JSON.stringify(area.coordinates)}`}
