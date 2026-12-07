@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { CalendarOutlined, EditOutlined, ScheduleOutlined } from '@ant-design/icons';
-import { Breadcrumb, Button, Card, Descriptions, Result, Skeleton, Space, Tooltip } from 'antd';
+import { Breadcrumb, Button, Card, Descriptions, Result, Skeleton, Space, Tabs, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -11,6 +11,7 @@ import StatusTag from '../components/StatusTag';
 import TeamFormModal from '../components/TeamFormModal';
 import RotationPlanModal from '../components/RotationPlanModal';
 import TeamMembersCard from '../components/TeamMembersCard';
+import TeamZonePanel from '../components/TeamZonePanel';
 import TeamShiftModal from '../components/TeamShiftModal';
 
 const formatDate = (value: string) => dayjs(value).format('DD.MM.YYYY HH:mm');
@@ -87,19 +88,37 @@ export default function TeamDetailPage() {
             }
           />
 
-          <Card className="page-card">
-            <Descriptions column={{ xs: 1, md: 2 }} colon={false} styles={{ label: { color: '#6b7389' } }}>
-              <Descriptions.Item label="Ad">{team.name}</Descriptions.Item>
-              <Descriptions.Item label="Açıklama">{team.description || '-'}</Descriptions.Item>
-              <Descriptions.Item label="Durum">
-                <StatusTag isActive={team.isActive} />
-              </Descriptions.Item>
-              <Descriptions.Item label="Oluşturulma">{formatDate(team.createdAt)}</Descriptions.Item>
-              <Descriptions.Item label="Son Güncelleme">{formatDate(team.updatedAt)}</Descriptions.Item>
-            </Descriptions>
-          </Card>
+          <Tabs
+            key={team.id}
+            items={[
+              {
+                key: 'overview',
+                label: 'Genel',
+                children: (
+                  <>
+                    <Card className="page-card">
+                      <Descriptions column={{ xs: 1, md: 2 }} colon={false} styles={{ label: { color: '#6b7389' } }}>
+                        <Descriptions.Item label="Ad">{team.name}</Descriptions.Item>
+                        <Descriptions.Item label="Açıklama">{team.description || '-'}</Descriptions.Item>
+                        <Descriptions.Item label="Durum">
+                          <StatusTag isActive={team.isActive} />
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Oluşturulma">{formatDate(team.createdAt)}</Descriptions.Item>
+                        <Descriptions.Item label="Son Güncelleme">{formatDate(team.updatedAt)}</Descriptions.Item>
+                      </Descriptions>
+                    </Card>
 
-          <TeamMembersCard team={team} loading={isFetching} />
+                    <TeamMembersCard team={team} loading={isFetching} />
+                  </>
+                ),
+              },
+              {
+                key: 'zone',
+                label: 'Bölge',
+                children: <TeamZonePanel teamId={team.id} canEdit={canManage} />,
+              },
+            ]}
+          />
 
           {canPlan && (
             <>

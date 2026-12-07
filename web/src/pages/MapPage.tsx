@@ -6,6 +6,8 @@ import { useMap } from 'react-leaflet';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { listTeamOptions } from '../api/teams.api';
+import { listZones, zonesQueryKey } from '../api/zones.api';
+import TeamZoneLayers from '../components/TeamZoneLayers';
 import WorkOrderMap, { type MapViewport } from '../components/WorkOrderMap';
 import WorkOrderMarkerClusters from '../components/WorkOrderMarkerClusters';
 import type { MapWorkOrder, WorkOrdersMapFilters } from '../types/work-order';
@@ -90,6 +92,7 @@ function TrackVisibleArea({ onChange }: { onChange: (area: VisibleArea) => void 
 
 export default function MapPage() {
   const [area, setArea] = useState<VisibleArea>();
+  const [showZones, setShowZones] = useState(false);
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
   const canonicalParams = writeFilters(params, filters).toString();
@@ -110,6 +113,11 @@ export default function MapPage() {
     queryFn: ({ signal }) => listTeamOptions(signal),
     staleTime: 5 * 60 * 1000,
   });
+  const zones = useQuery({
+    queryKey: zonesQueryKey,
+    queryFn: ({ signal }) => listZones(signal),
+    enabled: showZones,
+  });
   const { data, error, isFetching, refetch } = useWorkOrdersMap(area?.bbox ?? null, filters);
   const zoomRejected = isAxiosError(error) && error.response?.status === 400
     && error.response.data?.message === 'Haritayı yakınlaştırın';
@@ -119,6 +127,7 @@ export default function MapPage() {
     <section className="map-page" aria-label="İş emri haritası">
       <WorkOrderMap points={EMPTY_POINTS} initialViewport={ISTANBUL} size="full" tileUrl={TILE_URL} attribution={ATTRIBUTION}>
         <TrackVisibleArea onChange={setArea} />
+        {showZones && zones.data && <TeamZoneLayers zones={zones.data} teams={teams.data} />}
         <WorkOrderMarkerClusters key={JSON.stringify(filters)} orders={data?.items ?? EMPTY_ORDERS} />
       </WorkOrderMap>
       <div className="map-page__messages">
@@ -153,9 +162,21 @@ export default function MapPage() {
               onChange={(teamId) => updateFilters({ teamId })}
             />
           </Flex>
-          <Checkbox checked={filters.overdue} onChange={(event) => updateFilters({ overdue: event.target.checked })}>
-            Yalnızca gecikenler
-          </Checkbox>
+          <Flex wrap gap={12}>
+            <Checkbox checked={filters.overdue} onChange={(event) => updateFilters({ overdue: event.target.checked })}>
+              Yalnızca gecikenler
+            </Checkbox>
+            <Checkbox checked={showZones} onChange={(event) => setShowZones(event.target.checked)}>
+              Bölgeler
+            </Checkbox>
+          </Flex>
+          {showZones && zones.isError && (
+            <Alert
+              type="warning"
+              message="Bölgeler yüklenemedi."
+              action={<Button size="small" onClick={() => void zones.refetch()}>Tekrar dene</Button>}
+            />
+          )}
           {teams.isError && (
             <Alert
               type="warning"

@@ -3,6 +3,12 @@ import { message } from 'antd';
 import { tokenStorage, UNAUTHORIZED_EVENT } from '../auth/token';
 import type { ApiErrorResponse } from '../types/error';
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    showErrorToast?: boolean;
+  }
+}
+
 export const http = axios.create({
   baseURL: '/api',
 });
@@ -56,7 +62,7 @@ http.interceptors.response.use(
       }
     } else if (status === 403) {
       message.error({ content: 'Bu işlem için yetkiniz yok', key: 'forbidden' });
-    } else if (!loginRequest) {
+    } else if (!loginRequest && error.config?.showErrorToast !== false) {
       // Diğer hatalar (400, 404, 409, 503...) veya sunucuya ulaşılamıyor
       message.error(extractErrorMessage(error));
     }

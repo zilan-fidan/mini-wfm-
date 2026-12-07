@@ -10,7 +10,7 @@ import { WORKFORCE_SERVICE } from '../constants';
 export class ZonesController {
   constructor(@Inject(WORKFORCE_SERVICE) private readonly client: ClientProxy) {}
 
-  @Roles(Role.ADMIN, Role.PLANNER)
+  @Roles(Role.ADMIN)
   @Put('teams/:id/zone')
   @ApiBody({
     schema: {
@@ -41,7 +41,7 @@ export class ZonesController {
     return this.client.send('findTeamZone', teamId);
   }
 
-  @Roles(Role.ADMIN, Role.PLANNER)
+  @Roles(Role.ADMIN)
   @Delete('teams/:id/zone')
   @HttpCode(204)
   @ApiNotFoundResponse({ description: 'Ekip bölgesi bulunamadı' })
