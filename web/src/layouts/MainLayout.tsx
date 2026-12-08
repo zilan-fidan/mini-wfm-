@@ -21,6 +21,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { listWorkOrders } from '../api/work-orders.api';
 import sidebarBrandImage from '../assets/mini-wfm-sidebar.png';
 import { ROLE_LABELS, useAuth } from '../auth/AuthContext';
+import NotificationBell from '../components/NotificationBell';
 import './MainLayout.css';
 
 const { Header, Sider, Content } = Layout;
@@ -189,13 +190,7 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
                   { value: 'dark', icon: <MoonOutlined aria-label="Karanlık mod" />, title: 'Karanlık mod' },
                 ]}
               />
-              <Button
-                type="text"
-                icon={<BellOutlined />}
-                aria-label="Bildirimler"
-                title="Bildirimler"
-                onClick={() => navigate('/notifications')}
-              />
+              <NotificationBell key={user.id} accountId={user.id} />
               <Flex align="center" gap={12}>
                 <Avatar size={44} className="app-header__avatar">
                   {user.username.charAt(0).toUpperCase()}

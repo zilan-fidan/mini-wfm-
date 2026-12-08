@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { NOTIFICATION_MIGRATIONS_TABLE } from './config/database.constants';
@@ -31,6 +32,7 @@ import { NotificationsModule } from './notifications/notifications.module';
       }),
     }),
 
+    ScheduleModule.forRoot(),
     NotificationsModule,
   ],
   controllers: [HealthController],

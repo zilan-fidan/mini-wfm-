@@ -1,4 +1,4 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 export enum NotificationType {
   WORK_ORDER_ASSIGNED = 'WORK_ORDER_ASSIGNED',
@@ -9,6 +9,9 @@ export enum NotificationType {
 // eventId bu yüzden personel başına tekildir: aynı olay aynı personele ikinci kez yazılamaz (P8).
 @Entity({ schema: 'notification', name: 'notification' })
 @Unique('UQ_notification_event_user', ['eventId', 'workforceUserId'])
+@Unique('UQ_notification_event_account', ['eventId', 'accountId'])
+@Check('CHK_notification_recipient', '("account_id" IS NULL) <> ("workforce_user_id" IS NULL)')
+@Index('IDX_notification_account_read', ['accountId', 'readAt'])
 @Index('IDX_notification_user_created', ['workforceUserId', 'createdAt'])
 export class Notification {
   @PrimaryGeneratedColumn()
@@ -21,8 +24,20 @@ export class Notification {
   type: NotificationType;
 
   // workforce şemasındaki personel; servisler arası FK yok, her servis kendi verisinin sahibi
-  @Column({ type: 'int' })
-  workforceUserId: number;
+  @Column({ type: 'int', nullable: true })
+  workforceUserId: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  accountId: number | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  readAt: Date | null;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  entityType: 'WORK_ORDER' | null;
+
+  @Column({ type: 'int', nullable: true })
+  entityId: number | null;
 
   @Column({ type: 'varchar', length: 200 })
   title: string;

@@ -4,7 +4,8 @@ import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { RmqContext } from '@nestjs/microservices';
 import { Logger } from '@nestjs/common';
 import { WORK_ORDER_ASSIGNED, WORK_ORDER_OVERDUE, WorkOrderAssignedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
-import { Notification } from './entities/notification.entity';
+import { NotificationsController } from './notifications.controller';
+import { Notification, NotificationType } from './entities/notification.entity';
 import { NotificationEventsController } from './notification-events.controller';
 import { NotificationsService } from './notifications.service';
 
@@ -167,4 +168,85 @@ describe('Bildirim idempotency (PostgreSQL entegrasyon)', () => {
     await expect(service.createForWorkOrderOverdue(event)).resolves.toEqual({ created: 0, duplicate: 0 });
     expect(await countFor(event.eventId)).toBe(0);
   });
+
+  it('aynı gecikme olayı hesabı ve personeli birer kez bilgilendirir', async () => {
+    const event = overdueEvent({ recipientAccountIds: [31, 31] });
+    const results = await Promise.all([
+      service.createForWorkOrderOverdue(event),
+      service.createForWorkOrderOverdue(event),
+    ]);
+    expect(results.map(({ created }) => created).sort()).toEqual([0, 3]);
+
+    const personal = await service.findByAccount(31, false, 1);
+    expect(personal.items).toEqual([expect.objectContaining({
+      title: 'IE-0009 gecikti', entityType: 'WORK_ORDER', entityId: 9, readAt: null,
+    })]);
+    expect(await service.findByWorkforceUser(31)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ eventId: event.eventId, accountId: null, title: 'İş emri gecikti: IE-0009' }),
+    ]));
+  });
+
+  it('ekipsiz iş emri oluşturan hesaba bildirim gider ve okuma işlemleri hesapla sınırlıdır', async () => {
+    const controller = new NotificationsController(service);
+    const owner = 101;
+    const other = 102;
+    await service.createForWorkOrderOverdue(overdueEvent({
+      team: null, members: [], recipientAccountIds: [owner, other],
+    }));
+    const { items: [notification], total } = await controller.findAccountNotifications({
+      accountId: owner, unreadOnly: true, page: 1,
+    });
+    expect(total).toBe(1);
+    expect(notification.accountId).toBe(owner);
+    await expect(controller.countUnread({ accountId: owner })).resolves.toEqual({ count: 1 });
+
+    const missing = { statusCode: 404, message: 'Bildirim bulunamadı' };
+    await expect(controller.markRead({ accountId: other, id: notification.id }))
+      .rejects.toMatchObject({ error: missing });
+    await expect(controller.markRead({ accountId: owner, id: 2_147_483_647 }))
+      .rejects.toMatchObject({ error: missing });
+    await expect(controller.markAllRead({ accountId: other })).resolves.toEqual({ updated: 1 });
+    await expect(controller.markAllRead({ accountId: other })).resolves.toEqual({ updated: 0 });
+    await expect(controller.countUnread({ accountId: owner })).resolves.toEqual({ count: 1 });
+
+    const first = await controller.markRead({ accountId: owner, id: notification.id });
+    expect(first.readAt).toBeInstanceOf(Date);
+    await expect(controller.markRead({ accountId: owner, id: notification.id })).resolves.toEqual(first);
+    await expect(controller.countUnread({ accountId: owner })).resolves.toEqual({ count: 0 });
+  });
+
+  it('sayfalar yeniden eskiye sıralanır ve eşit zamanlarda ID ile ayrılır', async () => {
+    const repository = db.getRepository(Notification);
+    const accountId = 103;
+    const createdAt = new Date('2026-12-02T00:00:00Z');
+    const rows = await repository.save(Array.from({ length: 11 }, () => ({
+      eventId: randomUUID(), accountId, type: NotificationType.WORK_ORDER_OVERDUE,
+      title: 'Gecikme', body: 'Bitiş zamanı geçti', createdAt,
+    })));
+    const firstPage = await service.findByAccount(accountId, false, 1);
+    const secondPage = await service.findByAccount(accountId, false, 2);
+    expect(firstPage.total).toBe(11);
+    expect(firstPage.items.map(({ id }) => id)).toEqual(rows.slice(1).reverse().map(({ id }) => id));
+    expect(secondPage.items.map(({ id }) => id)).toEqual([rows[0].id]);
+  });
+
+  it('temizlik yalnızca 90 günden eski okunmuş bildirimleri siler', async () => {
+    const now = new Date('2026-12-02T03:00:00+03:00');
+    const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
+    const repository = db.getRepository(Notification);
+    const rows = await repository.save([
+      { createdAt: daysAgo(100), readAt: now },
+      { createdAt: daysAgo(200), readAt: null },
+      { createdAt: new Date('2026-09-03T03:00:00+03:00'), readAt: now },
+    ].map((row) => ({
+      ...row, eventId: randomUUID(), accountId: 104, type: NotificationType.WORK_ORDER_OVERDUE,
+      title: 'Gecikme', body: 'Bitiş zamanı geçti',
+    })));
+
+    await expect(service.purgeOldNotifications(now)).resolves.toBe(1);
+    const { items } = await service.findByAccount(104, false, 1);
+    expect(items.map(({ id }) => id)).toEqual([rows[2].id, rows[1].id]);
+    await expect(service.purgeOldNotifications(now)).resolves.toBe(0);
+  });
+
 });

@@ -5,6 +5,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { GuestOnly, RequireAuth } from './auth/RequireAuth';
 import RequireRole from './auth/RequireRole';
 import MainLayout from './layouts/MainLayout';
+import AccountNotificationsPage from './pages/AccountNotificationsPage';
 import AccountsPage from './pages/AccountsPage';
 import MapPage from './pages/MapPage';
 import LoginPage from './pages/LoginPage';
@@ -61,6 +62,7 @@ export default function App() {
             <Route path="/workforce-users" element={<WorkforceUsersPage />} />
             <Route path="/workforce-users/:id" element={<WorkforceUserDetailPage />} />
             <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/me/notifications" element={<AccountNotificationsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route element={<RequireRole roles={['ADMIN']} />}>
               <Route path="/accounts" element={<AccountsPage />} />

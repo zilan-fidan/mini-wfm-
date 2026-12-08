@@ -30,6 +30,7 @@ type ClaimedRow = {
   id: number;
   code: string;
   title: string;
+  created_by_id: number;
   team_id: number | null;
   due_at: Date;
   status: string;
@@ -91,7 +92,7 @@ export class OverdueWorkOrdersService {
         SET overdue_notified_at = $1
         FROM due
         WHERE wo.id = due.id
-        RETURNING wo.id, wo.code, wo.title, wo.team_id, wo.due_at, wo.status, wo.priority, wo.version
+        RETURNING wo.id, wo.code, wo.title, wo.created_by_id, wo.team_id, wo.due_at, wo.status, wo.priority, wo.version
         `,
         [now, limit],
         true,
@@ -130,6 +131,7 @@ export class OverdueWorkOrdersService {
             draft: {
               eventType: WORK_ORDER_OVERDUE,
               occurredAt,
+              recipientAccountIds: [row.created_by_id],
               workOrder: {
                 id: row.id,
                 code: row.code,

@@ -108,6 +108,7 @@ describe('Geciken iş emri sahiplenme (PostgreSQL entegrasyon)', () => {
     expect(claim.eventId).toBe(overdueEventId(wo.id, dueAt));
     expect(claim.draft).toMatchObject({
       eventType: WORK_ORDER_OVERDUE,
+      recipientAccountIds: [accountId],
       workOrder: { id: wo.id, code: wo.code, status: WorkOrderStatus.IN_PROGRESS, dueAt: dueAt.toISOString() },
       team: { id: teamId, name: 'Gecikme Ekibi' },
     });
@@ -129,7 +130,7 @@ describe('Geciken iş emri sahiplenme (PostgreSQL entegrasyon)', () => {
     const [claim] = await overdue.claimOverdue();
 
     expect(claim.workOrderId).toBe(wo.id);
-    expect(claim.draft).toMatchObject({ team: null, members: [] });
+    expect(claim.draft).toMatchObject({ team: null, members: [], recipientAccountIds: [accountId] });
   });
 
   it('sahiplenme version ve updatedAt değerini değiştirmez (kullanıcı 409 almaz)', async () => {
