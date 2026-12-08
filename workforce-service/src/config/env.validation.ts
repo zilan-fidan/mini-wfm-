@@ -16,8 +16,25 @@ export type WorkforceEnv = {
   RABBITMQ_QUEUE: string;
   RABBITMQ_PUBLISH_TIMEOUT_MS: number;
   OVERDUE_CHECK_CRON: string;
+  DASHBOARD_SUMMARY_CRON: string;
   TIMESHEET_HOLIDAYS_JSON: HolidayCalendar;
 };
+
+function cronExpression(name: keyof WorkforceEnv, defaultExpression: string) {
+  return Joi.string()
+    .trim()
+    .default(defaultExpression)
+    .custom((value: string, helpers) => {
+      try {
+        new CronTime(value);
+        return value;
+      } catch (error) {
+        return helpers.message({
+          custom: `"${name}" geçerli bir cron ifadesi değil: ${(error as Error).message}`,
+        });
+      }
+    });
+}
 
 export const envValidationSchema = Joi.object<WorkforceEnv>({
   NODE_ENV: Joi.string()
@@ -48,19 +65,8 @@ export const envValidationSchema = Joi.object<WorkforceEnv>({
 
   // Geciken iş emri kontrolünün aralığı (cron ifadesi). Geliştirmede "* * * * *" = her dakika.
   // Geçersiz ifade servisi açılışta durdurur; ilk tetiklenmede sessizce bozulmaz.
-  OVERDUE_CHECK_CRON: Joi.string()
-    .trim()
-    .default('*/15 * * * *')
-    .custom((value: string, helpers) => {
-      try {
-        new CronTime(value);
-        return value;
-      } catch (error) {
-        return helpers.message({
-          custom: `"OVERDUE_CHECK_CRON" geçerli bir cron ifadesi değil: ${(error as Error).message}`,
-        });
-      }
-    }),
+  OVERDUE_CHECK_CRON: cronExpression('OVERDUE_CHECK_CRON', '*/15 * * * *'),
+  DASHBOARD_SUMMARY_CRON: cronExpression('DASHBOARD_SUMMARY_CRON', '*/5 * * * *'),
   TIMESHEET_HOLIDAYS_JSON: Joi.string()
     .trim()
     .custom((value: string, helpers) => {
