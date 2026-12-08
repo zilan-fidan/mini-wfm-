@@ -1,9 +1,9 @@
 import { LeftOutlined, MoonOutlined, PlusOutlined, RightOutlined, TeamOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Card, DatePicker, Empty, Flex, Space, Spin, Statistic, Tooltip } from 'antd';
+import { Button, Card, Checkbox, DatePicker, Empty, Flex, Space, Spin, Statistic, Tooltip } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { listShifts } from '../api/shifts.api';
 import { useAuth } from '../auth/AuthContext';
 import PageHeader from '../components/PageHeader';
@@ -12,7 +12,7 @@ import TeamSelect from '../components/TeamSelect';
 import TeamShiftModal from '../components/TeamShiftModal';
 import WorkforceUserSelect from '../components/WorkforceUserSelect';
 import type { Shift } from '../types/shift';
-import { durationHours, formatDateTime, formatHours, formatTime, toIso } from '../utils/date';
+import { durationHours, formatDateTime, formatHours, formatTime, ISTANBUL_TIME_ZONE, toIso } from '../utils/date';
 import './ShiftsPage.css';
 
 // Gece vardiyası: yerel 20.00–06.00 arasında başlayan
@@ -31,15 +31,32 @@ type Row = {
 
 export default function ShiftsPage() {
   const { canPlan } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const dayParam = searchParams.get('date');
+  const dayFilter = dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) && dayjs(dayParam).format('YYYY-MM-DD') === dayParam
+    ? dayParam
+    : undefined;
+  const today = dayjs().tz(ISTANBUL_TIME_ZONE);
+
+  function setDayFilter(date?: string) {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (date) next.set('date', date);
+      else next.delete('date');
+      return next;
+    });
+  }
   const [weekStart, setWeekStart] = useState(() => dayjs().startOf('week')); // tr: pazartesi
   const [teamIds, setTeamIds] = useState<number[]>([]);
   const [workforceUserIds, setWorkforceUserIds] = useState<number[]>([]);
   const [editing, setEditing] = useState<{ shift: Shift | null; start?: Dayjs } | null>(null);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
 
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => weekStart.add(i, 'day')), [weekStart]);
-  const from = toIso(weekStart);
-  const to = toIso(weekStart.add(7, 'day'));
+  const days = useMemo(() => dayFilter
+    ? [dayjs.tz(dayFilter, ISTANBUL_TIME_ZONE)]
+    : Array.from({ length: 7 }, (_, i) => weekStart.add(i, 'day')), [dayFilter, weekStart]);
+  const from = toIso(days[0]);
+  const to = toIso(days[days.length - 1].add(1, 'day'));
 
   const filters = {
     from,
@@ -64,23 +81,22 @@ export default function ShiftsPage() {
         row = { userId: u.id, name: `${u.firstname} ${u.lastname}`, team: u.team, byDay: days.map(() => []), hours: 0 };
         map.set(u.id, row);
       }
-      const dayIndex = dayjs(shift.startAt).startOf('day').diff(weekStart, 'day');
+      const dayIndex = dayFilter ? 0 : dayjs(shift.startAt).startOf('day').diff(weekStart, 'day');
       // Önceki haftadan taşan vardiya ilk güne yazılır
       row.byDay[Math.min(Math.max(dayIndex, 0), 6)].push(shift);
       row.hours += durationHours(shift.startAt, shift.endAt);
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-  }, [shifts, days, weekStart]);
+  }, [shifts, days, weekStart, dayFilter]);
 
   const totalHours = rows.reduce((sum, r) => sum + r.hours, 0);
-  const today = dayjs();
   const weekLabel = `${weekStart.format('D MMM')} – ${weekStart.add(6, 'day').format('D MMM YYYY')}`;
 
   return (
     <>
       <PageHeader
         title="Vardiyalar"
-        subtitle="Haftalık vardiya planı"
+        subtitle={dayFilter ? `${days[0].format('DD.MM.YYYY')} vardiyaları` : 'Haftalık vardiya planı'}
         extra={
           canPlan && (
             <Space wrap>
@@ -98,7 +114,7 @@ export default function ShiftsPage() {
       <Card className="page-card">
         <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 20 }}>
           <Space wrap>
-            <Space.Compact>
+            {!dayFilter && <Space.Compact>
               <Button icon={<LeftOutlined />} aria-label="Önceki hafta" onClick={() => setWeekStart((w) => w.subtract(1, 'week'))} />
               <DatePicker
                 picker="week"
@@ -109,8 +125,11 @@ export default function ShiftsPage() {
                 style={{ width: 210 }}
               />
               <Button icon={<RightOutlined />} aria-label="Sonraki hafta" onClick={() => setWeekStart((w) => w.add(1, 'week'))} />
-            </Space.Compact>
-            <Button onClick={() => setWeekStart(dayjs().startOf('week'))}>Bu hafta</Button>
+            </Space.Compact>}
+            {!dayFilter && <Button onClick={() => setWeekStart(dayjs().startOf('week'))}>Bu hafta</Button>}
+            <Checkbox checked={!!dayFilter} onChange={({ target }) => setDayFilter(target.checked ? today.format('YYYY-MM-DD') : undefined)}>
+              Tek günlük görünüm
+            </Checkbox>
           </Space>
           <Space wrap>
             <TeamSelect<number[]>
@@ -142,7 +161,7 @@ export default function ShiftsPage() {
 
         <Spin spinning={isFetching}>
           <div className="shift-board">
-            <div className="shift-board__grid">
+            <div className={dayFilter ? "shift-board__grid shift-board__grid--day" : "shift-board__grid"}>
               <div className="shift-board__corner">Personel</div>
               {days.map((day) => (
                 <div key={day.toString()} className={`shift-board__day${day.isSame(today, 'day') ? ' is-today' : ''}`}>
@@ -203,7 +222,7 @@ export default function ShiftsPage() {
             </div>
 
             {rows.length === 0 && !isFetching && (
-              <Empty style={{ padding: '40px 0' }} description="Bu hafta için vardiya bulunamadı" />
+              <Empty style={{ padding: '40px 0' }} description={dayFilter ? 'Bu gün için vardiya bulunamadı' : 'Bu hafta için vardiya bulunamadı'} />
             )}
           </div>
         </Spin>

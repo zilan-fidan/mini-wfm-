@@ -104,6 +104,12 @@ export class ListWorkOrdersQueryDto extends WorkOrderFiltersDto {
   @IsISO8601({ strict: true })
   dueOn?: string;
 
+  @ApiPropertyOptional({ description: 'İstanbul saatine göre tamamlanma günü (YYYY-MM-DD)', example: '2026-12-15' })
+  @IsOptional()
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  completedOn?: string;
+
   @ApiPropertyOptional({
     description: 'Sıralama alanı',
     enum: WorkOrderSortBy,

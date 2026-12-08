@@ -1,6 +1,6 @@
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Card, Checkbox, Flex, Input, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Checkbox, Flex, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
@@ -22,7 +22,7 @@ export default function WorkOrdersPage() {
   const { canPlan } = useAuth();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [urlParams] = useSearchParams();
+  const [urlParams, setUrlParams] = useSearchParams();
   const urlSearch = urlParams.get('search') ?? '';
   const [searchInput, setSearchInput] = useState(urlSearch);
   const [search, setSearch] = useState(urlSearch);
@@ -33,11 +33,30 @@ export default function WorkOrdersPage() {
     setLastUrlSearch(urlSearch);
     setSearchInput(urlSearch);
   }
-  const [status, setStatus] = useState<WorkOrderStatus[]>([]);
+  const status = STATUS_OPTIONS
+    .map(({ value }) => value)
+    .filter((value) => urlParams.getAll('status').includes(value));
+  const date = urlParams.get('completedOn');
+  const completedOn = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && dayjs(date).format('YYYY-MM-DD') === date
+    ? date
+    : undefined;
+  const overdue = urlParams.get('overdue') === 'true';
+
+  function setFilter(name: string, values: string[]) {
+    setPage(1);
+    setUrlParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete(name);
+      values.forEach((value) => next.append(name, value));
+      return next;
+    });
+  }
+
+  const setStatus = (values: WorkOrderStatus[]) => setFilter('status', values);
+  const setOverdue = (checked: boolean) => setFilter('overdue', checked ? ['true'] : []);
   const [priorities, setPriorities] = useState<WorkOrderPriority[]>([]);
   const [teamIds, setTeamIds] = useState<number[]>([]);
   const selectedTeamId = teamIds.length === 1 ? teamIds[0] : undefined;
-  const [overdue, setOverdue] = useState(false);
   const [sort, setSort] = useState<{ sortBy: SortBy; sortOrder: 'asc' | 'desc' }>({ sortBy: 'createdAt', sortOrder: 'desc' });
   const [todayOnly, setTodayOnly] = useState(false);
   const [newOrder, setNewOrder] = useState(false);
@@ -60,6 +79,7 @@ export default function WorkOrdersPage() {
     priority: priorities.length ? priorities : undefined,
     teamId: teamIds.length ? teamIds : undefined,
     overdue: overdue || undefined,
+    completedOn,
     dueOn: todayOnly ? today : undefined,
   };
   const params: ListWorkOrdersParams = { ...filters, ...sort, page, limit: pageSize };
@@ -171,7 +191,7 @@ export default function WorkOrdersPage() {
               style={{ width: 190 }}
               options={STATUS_OPTIONS}
               value={status}
-              onChange={withReset(setStatus)}
+              onChange={setStatus}
             />
             <TeamSelect<number[]>
               aria-label="Ekip filtresi"
@@ -196,7 +216,7 @@ export default function WorkOrdersPage() {
           key={selectedTeamId}
           teamId={selectedTeamId}
           today={today}
-          onShowOpenOrders={() => withReset(setStatus)(ACTIVE_WORK_ORDER_STATUSES)}
+          onShowOpenOrders={() => setStatus(ACTIVE_WORK_ORDER_STATUSES)}
         />
       )}
 
@@ -216,10 +236,15 @@ export default function WorkOrdersPage() {
               value={priorities}
               onChange={withReset(setPriorities)}
             />
+            {completedOn && (
+              <Tag closable onClose={() => setFilter('completedOn', [])}>
+                {dayjs(completedOn).format('DD.MM.YYYY')} günü tamamlananlar
+              </Tag>
+            )}
             <Checkbox checked={todayOnly} onChange={(e) => withReset(setTodayOnly)(e.target.checked)}>
               Son tarihi bugün
             </Checkbox>
-            <Checkbox checked={overdue} onChange={(e) => withReset(setOverdue)(e.target.checked)}>
+            <Checkbox checked={overdue} onChange={(e) => setOverdue(e.target.checked)}>
               Sadece gecikenler
             </Checkbox>
           </Space>

@@ -9,6 +9,7 @@ export class FindAllWorkOrdersDto {
   overdue?: boolean;
   hasLocation?: boolean;
   dueOn?: string;
+  completedOn?: string;
   sortBy?: string;
   sortOrder?: string;
 }

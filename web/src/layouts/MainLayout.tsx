@@ -33,7 +33,6 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
     label: 'Operasyon',
     icon: <ControlOutlined />,
     items: [
-      { key: '/', label: 'Ana Sayfa', icon: <DashboardOutlined /> },
       { key: '/work-orders', label: 'İş Emirleri', icon: <FileTextOutlined /> },
       { key: '/map', label: 'Harita', icon: <EnvironmentOutlined /> },
       { key: '/shifts', label: 'Vardiyalar', icon: <CalendarOutlined /> },
@@ -62,6 +61,7 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
   },
 ];
 
+const HOME_ITEM = { key: '/', label: 'Ana Sayfa', icon: <DashboardOutlined /> };
 const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 type MainLayoutProps = {
@@ -81,7 +81,7 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
   const { data: summary } = useDashboardSummary({ enabled: !!user, poll: true });
   const badges: Record<string, number | undefined> = { '/work-orders': summary?.openWorkOrders };
 
-  const menuItems: MenuProps['items'] = NAV_GROUPS.map((group) => {
+  const groups: MenuProps['items'] = NAV_GROUPS.map((group) => {
     const children = group.items
       .filter((item) => !item.adminOnly || user?.role === 'ADMIN')
       .map(({ key, label, icon }) => ({
@@ -115,7 +115,7 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
   });
 
   // /teams/5 adresinde de "Ekipler" seçili görünsün
-  const selectedKey = ALL_ITEMS.find(
+  const selectedKey = pathname === '/' ? HOME_ITEM.key : ALL_ITEMS.find(
     (item) => pathname === item.key || pathname.startsWith(`${item.key}/`),
   )?.key;
 
@@ -145,7 +145,7 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
           mode="vertical"
           triggerSubMenuAction={submenuTrigger}
           subMenuCloseDelay={0.2}
-          items={menuItems}
+          items={[HOME_ITEM, ...groups]}
           openKeys={openGroup ? [openGroup] : []}
           onOpenChange={(keys) => setOpenGroup(keys[keys.length - 1])}
           selectedKeys={selectedKey ? [selectedKey] : []}

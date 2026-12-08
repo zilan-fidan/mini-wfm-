@@ -14,7 +14,7 @@ type Props = {
 
 export default function KpiCard({ icon, title, value, tone = 'lavender', badge, badgeTone = 'neutral', loading }: Props) {
   return (
-    <div className="kpi">
+    <div className={`kpi kpi--${tone}`}>
       <div className={`kpi__icon kpi__icon--${tone}`}>{icon}</div>
       <div className="kpi__body">
         <div className="kpi__title">{title}</div>

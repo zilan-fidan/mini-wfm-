@@ -227,3 +227,54 @@
 .dash-card .ant-card-head-title {
   color: #1a2036;
 }
+
+:root {
+  --dashboard-overdue-color: #c03b3b;
+}
+
+.kpi--danger .kpi__value,
+.kpi--danger .kpi__title {
+  color: var(--dashboard-overdue-color);
+}
+
+.kpi-link {
+  display: block;
+  height: 100%;
+  border-radius: 16px;
+}
+
+.kpi-link:hover .kpi {
+  border-color: var(--lilac-accent);
+  box-shadow: 0 3px 12px rgba(30, 35, 64, 0.12);
+}
+
+.kpi-link:focus-visible {
+  outline: 2px solid var(--lilac-accent);
+  outline-offset: 3px;
+}
+
+.wchart__plot {
+  overflow-x: auto;
+}
+
+.wchart__plot svg {
+  min-width: 510px;
+}
+
+.dashboard-overdue-swatch {
+  background: var(--dashboard-overdue-color);
+}
+
+.team-order-chart {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-inline-end: 4px;
+}
+
+.team-order-chart__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(2ch, auto);
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}

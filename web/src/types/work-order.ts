@@ -60,6 +60,7 @@ export type ListWorkOrdersParams = {
   teamId?: number | number[];
   overdue?: boolean;
   dueOn?: string;
+  completedOn?: string;
   sortBy?: 'createdAt' | 'dueAt' | 'priority';
   sortOrder?: 'asc' | 'desc';
 };

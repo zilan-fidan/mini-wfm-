@@ -58,6 +58,11 @@ describe('ListWorkOrdersQueryDto', () => {
     },
   );
 
+  it('tamamlanma filtresi için yalnızca geçerli bir takvim günü kabul eder', async () => {
+    expect(await check({ completedOn: '2026-12-15' })).toHaveLength(0);
+    expect((await check({ completedOn: '2026-02-30' }))[0]?.property).toBe('completedOn');
+  });
+
   it('overdue "true" metni boolean true olur', () => {
     expect(build({ overdue: 'true' }).overdue).toBe(true);
   });
