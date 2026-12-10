@@ -118,3 +118,14 @@ export type TeamSuggestions = {
   }[];
   excluded: { teamId: number; teamName: string; reason: string }[];
 };
+
+export type WorkOrderComment = {
+  id: number;
+  workOrderId: number;
+  authorId: number;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  edited: boolean;
+};

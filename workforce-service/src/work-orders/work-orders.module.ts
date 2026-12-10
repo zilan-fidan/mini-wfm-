@@ -13,10 +13,15 @@ import { EventsModule } from '../events/events.module';
 import { OverdueWorkOrdersService } from './overdue/overdue-work-orders.service';
 import { OverdueCheckJob } from './overdue/overdue-check.job';
 
+import { WorkOrderComment } from './entities/work-order-comment.entity';
+import { WorkOrderCommentsController } from './work-order-comments.controller';
+import { WorkOrderCommentsService } from './work-order-comments.service';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       WorkOrder,
+      WorkOrderComment,
       WorkOrderStatusHistory,
       Team,
       WorkforceUser,
@@ -24,8 +29,8 @@ import { OverdueCheckJob } from './overdue/overdue-check.job';
     CorrelationModule,
     EventsModule,
   ],
-  controllers: [WorkOrdersController, TeamSuggestionsController],
-  providers: [WorkOrdersService, TeamSuggestionsService, OverdueWorkOrdersService, OverdueCheckJob],
+  controllers: [WorkOrdersController, TeamSuggestionsController, WorkOrderCommentsController],
+  providers: [WorkOrdersService, TeamSuggestionsService, OverdueWorkOrdersService, OverdueCheckJob, WorkOrderCommentsService],
   exports: [WorkOrdersService],
 })
 export class WorkOrdersModule {}

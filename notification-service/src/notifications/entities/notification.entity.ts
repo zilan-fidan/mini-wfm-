@@ -3,6 +3,7 @@ import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn,
 export enum NotificationType {
   WORK_ORDER_ASSIGNED = 'WORK_ORDER_ASSIGNED',
   WORK_ORDER_OVERDUE = 'WORK_ORDER_OVERDUE',
+  WORK_ORDER_COMMENTED = 'WORK_ORDER_COMMENTED',
 }
 
 // Bir olay birden çok personele bildirim üretir (ekibin her aktif üyesi).

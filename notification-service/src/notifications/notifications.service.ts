@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThan, Not, Repository } from 'typeorm';
-import type { WorkOrderAssignedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
+import type { WorkOrderAssignedEvent, WorkOrderCommentedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
 import { Notification, NotificationType } from './entities/notification.entity';
 
 export const NOTIFICATION_LIST_LIMIT = 100;
@@ -31,6 +31,21 @@ export class NotificationsService {
       title: `Ekibinize iş emri atandı: ${workOrder.code}`.slice(0, 200),
       body: `"${workOrder.title}" iş emri ${team.name} ekibine atandı.`,
     })));
+  }
+
+  createForWorkOrderCommented(event: WorkOrderCommentedEvent) {
+    const { workOrder, authorId, authorName, creatorAccountId } = event;
+    if (authorId === creatorAccountId) return this.insertNotifications([]);
+
+    return this.insertNotifications([{
+      eventId: event.eventId,
+      accountId: creatorAccountId,
+      type: NotificationType.WORK_ORDER_COMMENTED,
+      entityType: 'WORK_ORDER',
+      entityId: workOrder.id,
+      title: `Yeni iş emri yorumu: ${workOrder.code}`.slice(0, 200),
+      body: `${authorName}, "${workOrder.title}" iş emrine yorum yazdı.`,
+    }]);
   }
 
   createForWorkOrderOverdue(event: WorkOrderOverdueEvent) {

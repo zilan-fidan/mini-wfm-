@@ -1,6 +1,7 @@
 export const WORK_ORDER_STATUS_CHANGED = 'workOrderStatusChanged';
 export const WORK_ORDER_ASSIGNED = 'workOrderAssigned';
 export const WORK_ORDER_OVERDUE = 'workOrderOverdue';
+export const WORK_ORDER_COMMENTED = 'workOrderCommented';
 
 //  her olay benzersiz eventId taşır; tüketici aynı eventId'yi ikinci kez işlemez
 interface EventEnvelope {
@@ -44,6 +45,15 @@ export interface WorkOrderOverdueEvent extends EventEnvelope {
   // Ekipsiz iş emri de gecikebilir; o zaman team null, members boş
   team: { id: number; name: string } | null;
   members: { id: number; firstname: string; lastname: string }[];
+}
+
+export interface WorkOrderCommentedEvent extends EventEnvelope {
+  eventType: typeof WORK_ORDER_COMMENTED;
+  workOrder: WorkOrderSnapshot;
+  commentId: number;
+  authorId: number;
+  authorName: string;
+  creatorAccountId: number;
 }
 
 // Kalıcı hata: mesaj kaç kez denenirse denensin işlenemez, kuyruğa geri konmaz
@@ -116,4 +126,20 @@ export function parseWorkOrderStatusChangedEvent(data: unknown): WorkOrderStatus
     throw new InvalidEventError(`${WORK_ORDER_STATUS_CHANGED}: geçersiz toStatus`);
   }
   return event as unknown as WorkOrderStatusChangedEvent;
+}
+
+export function parseWorkOrderCommentedEvent(data: unknown): WorkOrderCommentedEvent {
+  const event = parseEnvelope(data, WORK_ORDER_COMMENTED);
+  const workOrder = event.workOrder as Record<string, unknown>;
+  if (
+    !isPositiveInt(event.commentId) ||
+    !isPositiveInt(event.authorId) ||
+    !isPositiveInt(event.creatorAccountId) ||
+    typeof event.authorName !== 'string' ||
+    typeof workOrder.code !== 'string' ||
+    typeof workOrder.title !== 'string'
+  ) {
+    throw new InvalidEventError(`${WORK_ORDER_COMMENTED}: geçersiz yorum olayı`);
+  }
+  return event as unknown as WorkOrderCommentedEvent;
 }
