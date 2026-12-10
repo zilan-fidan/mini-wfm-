@@ -1,15 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, LessThan, Not, Repository } from 'typeorm';
 import type { WorkOrderAssignedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
 import { Notification, NotificationType } from './entities/notification.entity';
 
 export const NOTIFICATION_LIST_LIMIT = 100;
+const ACCOUNT_PAGE_SIZE = 10;
+const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 // Bildirim metnindeki tarih kullanıcıların saatiyle yazılır (UTC değil)
 export const NOTIFICATION_TIME_ZONE = 'Europe/Istanbul';
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
   constructor(
     @InjectRepository(Notification)
     private readonly notificationRepository: Repository<Notification>,
@@ -19,14 +22,17 @@ export class NotificationsService {
   createForWorkOrderAssigned(event: WorkOrderAssignedEvent) {
     const { workOrder, team } = event;
 
-    return this.createForMembers(event.eventId, event.members, {
+    return this.insertNotifications(event.members.map(({ id }) => ({
+      eventId: event.eventId,
+      workforceUserId: id,
       type: NotificationType.WORK_ORDER_ASSIGNED,
-      title: `Ekibinize iş emri atandı: ${workOrder.code}`,
+      entityType: 'WORK_ORDER',
+      entityId: workOrder.id,
+      title: `Ekibinize iş emri atandı: ${workOrder.code}`.slice(0, 200),
       body: `"${workOrder.title}" iş emri ${team.name} ekibine atandı.`,
-    });
+    })));
   }
 
-  // İş emrinin ekibindeki aktif üyelere gecikme bildirimi; ekipsiz iş emrinde kimseye yazılmaz
   createForWorkOrderOverdue(event: WorkOrderOverdueEvent) {
     const { workOrder } = event;
     const dueAt = new Date(workOrder.dueAt).toLocaleString('tr-TR', {
@@ -34,36 +40,30 @@ export class NotificationsService {
       dateStyle: 'short',
       timeStyle: 'short',
     });
-
-    return this.createForMembers(event.eventId, event.members, {
+    const content = {
+      eventId: event.eventId,
       type: NotificationType.WORK_ORDER_OVERDUE,
-      title: `İş emri gecikti: ${workOrder.code}`,
+      entityType: 'WORK_ORDER' as const,
+      entityId: workOrder.id,
       body: `"${workOrder.title}" iş emrinin bitiş zamanı (${dueAt}) geçti.`,
-    });
+    };
+
+    return this.insertNotifications([
+      ...event.members.map(({ id }) => ({
+        ...content,
+        workforceUserId: id,
+        title: `İş emri gecikti: ${workOrder.code}`.slice(0, 200),
+      })),
+      ...[...new Set(event.recipientAccountIds)].map((accountId) => ({
+        ...content,
+        accountId,
+        title: `${workOrder.code} gecikti`.slice(0, 200),
+      })),
+    ]);
   }
 
-  /**
-   * Her üyeye bir bildirim yazar.
-   *
-   * Idempotent (P8): (event_id, workforce_user_id) tekil kısıt + ON CONFLICT DO NOTHING.
-   * Aynı olay ikinci kez gelirse — RabbitMQ'nun "en az bir kez" teslimatı, ack'ten önce
-   * çökme, iki tüketicinin aynı anda işlemesi, yayıncının aynı eventId ile tekrar denemesi —
-   * hiçbir satır eklenmez. Kontrolü veritabanı yaptığı için "önce SELECT, sonra INSERT"
-   * yarışı da oluşmaz. Tek INSERT olduğu için kayıtların hepsi yazılır ya da hiçbiri yazılmaz.
-   */
-  private async createForMembers(
-    eventId: string,
-    members: { id: number }[],
-    content: { type: NotificationType; title: string; body: string },
-  ): Promise<{ created: number; duplicate: number }> {
-    const rows = members.map((member) => ({
-      eventId,
-      type: content.type,
-      workforceUserId: member.id,
-      title: content.title.slice(0, 200),
-      body: content.body,
-    }));
-
+  // Tek INSERT ve alıcı başına tekillik kısıtı, eşzamanlı olay teslimlerinde de geçerlidir.
+  private async insertNotifications(rows: Partial<Notification>[]): Promise<{ created: number; duplicate: number }> {
     if (rows.length === 0) {
       return { created: 0, duplicate: 0 };
     }
@@ -88,5 +88,50 @@ export class NotificationsService {
       order: { createdAt: 'DESC', id: 'DESC' },
       take: NOTIFICATION_LIST_LIMIT,
     });
+  }
+
+  async findByAccount(accountId: number, unreadOnly: boolean, page: number) {
+    const [items, total] = await this.notificationRepository.findAndCount({
+      where: { accountId, ...(unreadOnly ? { readAt: IsNull() } : {}) },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (page - 1) * ACCOUNT_PAGE_SIZE,
+      take: ACCOUNT_PAGE_SIZE,
+    });
+    return { items, total, page, pageSize: ACCOUNT_PAGE_SIZE };
+  }
+
+  async countUnread(accountId: number) {
+    const count = await this.notificationRepository.countBy({ accountId, readAt: IsNull() });
+    return { count };
+  }
+
+  async markRead(accountId: number, id: number) {
+    const readAt = new Date();
+    const result = await this.notificationRepository.update(
+      { id, accountId, readAt: IsNull() },
+      { readAt },
+    );
+    if (result.affected) return { id, readAt };
+
+    const notification = await this.notificationRepository.findOneBy({ id, accountId });
+    return notification ? { id, readAt: notification.readAt } : null;
+  }
+
+  async markAllRead(accountId: number) {
+    const result = await this.notificationRepository.update(
+      { accountId, readAt: IsNull() },
+      { readAt: new Date() },
+    );
+    return { updated: result.affected ?? 0 };
+  }
+
+  async purgeOldNotifications(now = new Date()): Promise<number> {
+    const result = await this.notificationRepository.delete({
+      readAt: Not(IsNull()),
+      createdAt: LessThan(new Date(now.getTime() - RETENTION_MS)),
+    });
+    const deleted = result.affected ?? 0;
+    this.logger.log(`purgeOldNotifications deleted=${deleted}`);
+    return deleted;
   }
 }

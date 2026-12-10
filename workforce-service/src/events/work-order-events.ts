@@ -5,6 +5,7 @@ export const WORK_ORDER_OVERDUE = 'workOrderOverdue';
 // her olay benzersiz eventId taşır; tüketici aynı eventId'yi ikinci kez işlemez.
 // Olay, tüketicinin işini yapması için gereken bilgiyi kendisi taşır; tüketici geri sormaz.
 interface EventEnvelope {
+  recipientAccountIds?: number[];
   eventId: string;
   eventVersion: 1;
   // Değişikliğin yapıldığı an (yayın anı değil)

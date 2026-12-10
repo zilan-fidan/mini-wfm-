@@ -9,3 +9,16 @@ export type AppNotification = {
   body: string;
   createdAt: string;
 };
+
+export type AccountNotification = Omit<AppNotification, 'workforceUserId'> & {
+  readAt: string | null;
+  entityType: 'WORK_ORDER' | null;
+  entityId: number | null;
+};
+
+export type AccountNotificationsPage = {
+  items: AccountNotification[];
+  total: number;
+  page: number;
+  pageSize: number;
+};

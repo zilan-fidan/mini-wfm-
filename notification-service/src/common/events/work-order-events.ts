@@ -4,6 +4,7 @@ export const WORK_ORDER_OVERDUE = 'workOrderOverdue';
 
 //  her olay benzersiz eventId taşır; tüketici aynı eventId'yi ikinci kez işlemez
 interface EventEnvelope {
+  recipientAccountIds?: number[];
   eventId: string;
   eventVersion: 1;
   occurredAt: string;
@@ -66,6 +67,10 @@ function parseEnvelope(data: unknown, eventType: string): Record<string, unknown
   }
   if (!isObject(data.workOrder) || !isPositiveInt(data.workOrder.id)) {
     throw new InvalidEventError(`${eventType}: geçersiz workOrder`);
+  }
+  if (data.recipientAccountIds !== undefined &&
+      (!Array.isArray(data.recipientAccountIds) || !data.recipientAccountIds.every(isPositiveInt))) {
+    throw new InvalidEventError(`${eventType}: geçersiz recipientAccountIds`);
   }
   return data;
 }
