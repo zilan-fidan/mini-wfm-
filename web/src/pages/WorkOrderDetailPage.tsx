@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { getTeam } from '../api/teams.api';
 import { getWorkOrder, getWorkOrderHistory } from '../api/work-orders.api';
 import { useAuth } from '../auth/AuthContext';
+import NearbyStaffCard from '../components/NearbyStaffCard';
 import PageHeader from '../components/PageHeader';
 import StatusChangeModal from '../components/StatusChangeModal';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
@@ -165,6 +166,7 @@ export default function WorkOrderDetailPage() {
                   </WorkOrderMap>
                 )}
               </Card>
+              <NearbyStaffCard workOrderId={wo.id} hasLocation={wo.location != null} />
             </Col>
             <Col xs={24} lg={9}>
               <Card className="page-card" title="Durum geçmişi">
