@@ -1,0 +1,58 @@
+.map-page {
+  position: relative;
+  height: 100%;
+}
+
+.map-page__messages {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  width: min(460px, calc(100% - 68px));
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.map-page__messages > * {
+  pointer-events: auto;
+}
+
+.map-page__filters,
+.map-page__legend {
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 3px 12px rgba(28, 37, 65, 0.18);
+}
+
+.map-page__filters {
+  display: grid;
+  gap: 8px;
+}
+
+.map-page__filters .ant-select {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.map-page__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  position: absolute;
+  inset: auto 12px 26px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.map-page__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-page__legend .work-order-pin {
+  width: 14px;
+  height: 14px;
+}

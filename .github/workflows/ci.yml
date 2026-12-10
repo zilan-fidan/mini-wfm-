@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.app }} checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: web
+          - app: api
+          - app: workforce-service
+            postgres: postgis/postgis:16-3.7
+          - app: notification-service
+            postgres: postgres:16
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+
+    services:
+      postgres:
+        image: ${{ matrix.postgres || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mini_wfm
+        ports:
+          - '5433:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d mini_wfm"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install pnpm
+        run: npm install --global pnpm@12.10.1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        if: matrix.app == 'web'
+        run: pnpm lint
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run workforce migrations
+        if: matrix.app == 'workforce-service'
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5433'
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          DB_DATABASE: mini_wfm
+          INITIAL_ADMIN_USERNAME: ci-admin
+          INITIAL_ADMIN_PASSWORD: ci-only-password
+        run: pnpm migration:run
+
+      - name: Test
+        if: matrix.app != 'web'
+        run: pnpm test --runInBand
