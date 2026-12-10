@@ -144,3 +144,8 @@
   font-size: 12px;
   color: #8a92a6;
 }
+
+.shift-board__grid--day {
+  grid-template-columns: minmax(150px, 200px) minmax(160px, 1fr);
+  min-width: 310px;
+}

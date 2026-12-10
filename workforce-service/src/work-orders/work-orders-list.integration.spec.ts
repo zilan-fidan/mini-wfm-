@@ -2,6 +2,7 @@ import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { RpcException } from '@nestjs/microservices';
 import { WorkOrder } from './entities/work-order.entity';
+import { WorkOrderStatusHistory } from './entities/work-order-status-history.entity';
 import { WorkOrderPriority } from './enums/work-order-priority.enum';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { WorkOrdersService } from './work-orders.service';
@@ -23,7 +24,7 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
   const future = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   beforeAll(async () => {
-    const entities = [WorkOrder, Team, WorkforceUser, Account];
+    const entities = [WorkOrder, WorkOrderStatusHistory, Team, WorkforceUser, Account];
     const tables = getMetadataArgsStorage().tables.filter((table) => entities.includes(table.target as typeof WorkOrder));
     const originalSchemas = tables.map((table) => table.schema);
     tables.forEach((table) => { table.schema = schema; });
@@ -159,6 +160,22 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
   it('search kod veya başlıkta büyük/küçük harf duyarsız arar', async () => {
     expect((await service.findAllWorkOrders({ search: 'trafo' })).total).toBe(2);
     expect((await service.findAllWorkOrders({ search: 'ie-test-low' })).total).toBe(1);
+  });
+
+  it('tamamlanma gününü İstanbul saatine göre durum geçmişinden filtreler', async () => {
+    const orders = db.getRepository(WorkOrder);
+    const completed = await orders.findOneByOrFail({ code: 'IE-TEST-006' });
+    const open = await orders.findOneByOrFail({ code: 'IE-TEST-LOW' });
+    await db.getRepository(WorkOrderStatusHistory).save([
+      { workOrderId: completed.id, toStatus: WorkOrderStatus.COMPLETED, changedAt: new Date('2026-12-14T21:30:00Z') },
+      { workOrderId: completed.id, toStatus: WorkOrderStatus.COMPLETED, changedAt: new Date('2026-12-15T18:00:00Z') },
+      { workOrderId: open.id, toStatus: WorkOrderStatus.OPEN, changedAt: new Date('2026-12-14T22:00:00Z') },
+    ].map((entry) => ({ ...entry, changedById: createdById })));
+
+    const result = await service.findAllWorkOrders({ completedOn: '2026-12-15' });
+    expect(result.total).toBe(1);
+    expect(result.data.map(({ code }) => code)).toEqual([completed.code]);
+    expect((await service.findAllWorkOrders({ completedOn: '2026-12-14' })).total).toBe(0);
   });
 
   it('status birden fazla değer alabilir', async () => {

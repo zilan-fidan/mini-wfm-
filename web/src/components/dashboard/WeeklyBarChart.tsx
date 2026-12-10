@@ -53,6 +53,7 @@ export default function WeeklyBarChart({ data, seriesA, seriesB }: Props) {
           <i style={{ background: palette.chartB }} /> {seriesB}
         </span>
       </div>
+      <div className="wchart__plot">
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
@@ -119,6 +120,7 @@ export default function WeeklyBarChart({ data, seriesA, seriesB }: Props) {
         })}
         <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y(0)} y2={y(0)} className="wchart__axis" />
       </svg>
+      </div>
     </div>
   );
 }

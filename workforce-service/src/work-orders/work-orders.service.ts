@@ -192,6 +192,7 @@ export class WorkOrdersService {
       search,
       hasLocation,
       dueOn,
+      completedOn,
       sortBy = 'createdAt',
       sortOrder = 'desc',
     } = query;
@@ -225,6 +226,20 @@ export class WorkOrdersService {
          AND wo.dueAt < ((CAST(:dueOn AS date) + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')`,
         { dueOn },
       );
+    }
+
+    if (completedOn) {
+      const completedHistory = qb.subQuery()
+        .select('1')
+        .from(WorkOrderStatusHistory, 'history')
+        .where('history.workOrderId = wo.id')
+        .andWhere('history.toStatus = :completedStatus')
+        .andWhere(`history.changedAt >= (CAST(:completedOn AS date)::timestamp AT TIME ZONE 'Europe/Istanbul')
+          AND history.changedAt < ((CAST(:completedOn AS date) + 1)::timestamp AT TIME ZONE 'Europe/Istanbul')`);
+      qb.andWhere(`EXISTS ${completedHistory.getQuery()}`, {
+        completedOn,
+        completedStatus: WorkOrderStatus.COMPLETED,
+      });
     }
 
     const total = await qb.getCount();
