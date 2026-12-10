@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthContext';
 import NearbyStaffCard from '../components/NearbyStaffCard';
 import PageHeader from '../components/PageHeader';
 import StatusChangeModal from '../components/StatusChangeModal';
+import WorkOrderAttachments from '../components/WorkOrderAttachments';
 import WorkOrderComments from '../components/WorkOrderComments';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
 import WorkOrderMap from '../components/WorkOrderMap';
@@ -167,6 +168,7 @@ export default function WorkOrderDetailPage() {
                   </WorkOrderMap>
                 )}
               </Card>
+              <WorkOrderAttachments key={wo.id} workOrderId={wo.id} />
               <NearbyStaffCard workOrderId={wo.id} hasLocation={wo.location != null} />
             </Col>
             <Col xs={24} lg={9}>

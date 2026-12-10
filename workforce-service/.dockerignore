@@ -17,3 +17,5 @@ test
 *.md
 Dockerfile
 .dockerignore
+
+uploads/

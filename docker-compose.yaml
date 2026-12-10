@@ -89,6 +89,9 @@ services:
       NODE_ENV: production
       PORT: 4001
       REDIS_URL: redis://redis:6379
+      WORK_ORDER_ATTACHMENTS_DIR: /app/uploads/work-order-attachments
+    volumes:
+      - mini_wfm_work_order_attachments:/app/uploads/work-order-attachments
     depends_on:
       postgres:
         condition: service_healthy
@@ -161,3 +164,4 @@ services:
 volumes:
   mini_wfm_postgres_data:
   mini_wfm_rabbitmq_data:
+  mini_wfm_work_order_attachments:

@@ -4,7 +4,9 @@ import { WorkOrdersController } from './work-orders.controller';
 
 import { WorkOrderCommentsController } from './work-order-comments.controller';
 
+import { WorkOrderAttachmentsController } from './attachments/work-order-attachments.controller';
+
 @Module({
-  controllers: [WorkOrdersController, AddressSearchController, WorkOrderCommentsController],
+  controllers: [WorkOrdersController, AddressSearchController, WorkOrderCommentsController, WorkOrderAttachmentsController],
 })
 export class WorkOrdersModule {}

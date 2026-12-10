@@ -122,3 +122,23 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+### İş emri dosya ekleri
+
+`WORK_ORDER_ATTACHMENTS_DIR` dosyaların yazıldığı klasördür. Varsayılanı
+`./uploads/work-order-attachments` olan klasör servis açılırken oluşturulur.
+Docker Compose, klasörü workforce-service'e özel kalıcı bir volume'a bağlar.
+Dosyaların yedeği alınırken PostgreSQL kayıtlarıyla birlikte bu volume da
+saklanmalıdır.
+
+Swagger'da `work-orders` bölümündeki ek uçlarını oturumla deneyebilirsin.
+`POST /api/work-orders/{id}/attachments` isteği `file` alanında JPEG, PNG veya
+PDF kabul eder. Sınır 5.242.880 bayttır. Liste ve yükleme yanıtları dosyanın
+bilgilerini döndürür. İndirme ucu dosya baytlarını döndürür.
+
+API ile workforce-service arasındaki NestJS TCP taşıması JSON tabanlıdır.
+Dosya baytları JSON içinde base64 olarak taşınır ve diske özgün baytlarıyla
+yazılır. 5 MiB dosya, JSON zarfı hariç 6.990.508 karakter (yaklaşık %33 ek
+aktarımı) ve kodlama sırasında ek bellek gerektirir. PostgreSQL işlemi ile
+disk işlemi ayrı olduğu için işlem aniden kesilirse sahipsiz dosya kalabilir.
+Normal kayıt hatalarında servis yazdığı dosyayı geri alır.

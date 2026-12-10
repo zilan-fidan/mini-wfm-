@@ -28,6 +28,7 @@ WORKDIR /app
 COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+RUN install -d -m 0700 -o node -g node /app/uploads/work-order-attachments
 USER node
 EXPOSE 4001
 CMD ["node", "dist/main.js"]
