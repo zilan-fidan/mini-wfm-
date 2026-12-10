@@ -13,7 +13,16 @@ export class MapWorkOrdersQueryDto extends WorkOrderFiltersDto {
   bbox: string;
 }
 
-export class NearbyWorkOrdersQueryDto {
+export class RadiusQueryDto {
+  @ApiPropertyOptional({ description: 'Metre cinsinden arama yarıçapı', default: 5000, maximum: 50000 })
+  @Transform(({ value }) => queryNumber(value))
+  @IsNumber()
+  @IsPositive()
+  @Max(50000)
+  radius = 5000;
+}
+
+export class NearbyWorkOrdersQueryDto extends RadiusQueryDto {
   @ApiProperty({ minimum: -90, maximum: 90 })
   @IsDefined()
   @Transform(({ value }) => queryNumber(value))
@@ -29,11 +38,4 @@ export class NearbyWorkOrdersQueryDto {
   @Min(-180)
   @Max(180)
   lng: number;
-
-  @ApiPropertyOptional({ description: 'Metre cinsinden arama yarıçapı', default: 5000, maximum: 50000 })
-  @Transform(({ value }) => queryNumber(value))
-  @IsNumber()
-  @IsPositive()
-  @Max(50000)
-  radius = 5000;
 }

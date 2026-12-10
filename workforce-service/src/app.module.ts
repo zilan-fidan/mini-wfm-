@@ -16,6 +16,8 @@ import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
 import { RedisModule } from './common/redis/redis.module';
 
+import { LocationQueryLogger } from './common/geo/location-query.logger';
+
 @Module({
   imports: [
    ConfigModule.forRoot({
@@ -50,6 +52,7 @@ import { RedisModule } from './common/redis/redis.module';
 
         namingStrategy: new SnakeNamingStrategy(),
         logging: 'all',
+        logger: new LocationQueryLogger('all'),
         migrations: [__dirname + '/migrations/*{.ts,.js}'],
 
         migrationsRun: true,
