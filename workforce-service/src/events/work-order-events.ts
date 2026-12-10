@@ -1,6 +1,7 @@
 export const WORK_ORDER_STATUS_CHANGED = 'workOrderStatusChanged';
 export const WORK_ORDER_ASSIGNED = 'workOrderAssigned';
 export const WORK_ORDER_OVERDUE = 'workOrderOverdue';
+export const WORK_ORDER_COMMENTED = 'workOrderCommented';
 
 // her olay benzersiz eventId taşır; tüketici aynı eventId'yi ikinci kez işlemez.
 // Olay, tüketicinin işini yapması için gereken bilgiyi kendisi taşır; tüketici geri sormaz.
@@ -50,10 +51,20 @@ export interface WorkOrderOverdueEvent extends EventEnvelope {
   members: { id: number; firstname: string; lastname: string }[];
 }
 
+export interface WorkOrderCommentedEvent extends EventEnvelope {
+  eventType: typeof WORK_ORDER_COMMENTED;
+  workOrder: WorkOrderSnapshot;
+  commentId: number;
+  authorId: number;
+  authorName: string;
+  creatorAccountId: number;
+}
+
 export type WorkOrderEvent =
   | WorkOrderStatusChangedEvent
   | WorkOrderAssignedEvent
-  | WorkOrderOverdueEvent;
+  | WorkOrderOverdueEvent
+  | WorkOrderCommentedEvent;
 
 // Servis transaction içinde olayın içeriğini hazırlar; kimlik ve correlation id'yi outbox kaydı ekler
 type Draft<T> = T extends unknown ? Omit<T, 'eventId' | 'eventVersion' | 'correlationId'> : never;

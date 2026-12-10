@@ -12,6 +12,7 @@ dayjs.extend(relativeTime);
 
 const TYPE_META: Record<NotificationType, { label: string; color: string; bg: string; icon: ReactNode }> = {
   WORK_ORDER_ASSIGNED: { label: 'Atama', color: 'purple', bg: '#ECEBFA', icon: <NotificationOutlined style={{ color: 'var(--lilac-accent)' }} /> },
+  WORK_ORDER_COMMENTED: { label: 'Yorum', color: 'blue', bg: '#E6F4FF', icon: <NotificationOutlined /> },
   WORK_ORDER_OVERDUE: { label: 'Gecikme', color: 'red', bg: '#FFECEC', icon: <ClockCircleOutlined style={{ color: '#E5484D' }} /> },
 };
 

@@ -3,7 +3,7 @@ import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { RmqContext } from '@nestjs/microservices';
 import { Logger } from '@nestjs/common';
-import { WORK_ORDER_ASSIGNED, WORK_ORDER_OVERDUE, WorkOrderAssignedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
+import { WORK_ORDER_ASSIGNED, WORK_ORDER_COMMENTED, WORK_ORDER_OVERDUE, WorkOrderAssignedEvent, WorkOrderCommentedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
 import { NotificationsController } from './notifications.controller';
 import { Notification, NotificationType } from './entities/notification.entity';
 import { NotificationEventsController } from './notification-events.controller';
@@ -46,6 +46,19 @@ const overdueEvent = (overrides: Partial<WorkOrderOverdueEvent> = {}): WorkOrder
   ...overrides,
 });
 
+const commentedEvent = (authorId: number): WorkOrderCommentedEvent => ({
+  eventId: randomUUID(),
+  eventType: WORK_ORDER_COMMENTED,
+  eventVersion: 1,
+  occurredAt: '2026-12-10T07:00:00.000Z',
+  correlationId: 'work-order-comment-test',
+  workOrder: { id: 9, code: 'IE-0009', title: 'Pompa arızası', version: 2 },
+  commentId: 10,
+  authorId,
+  authorName: 'planlamaci',
+  creatorAccountId: 42,
+});
+
 // Gerçek PostgreSQL; yalnızca bu test için oluşturulan şema kullanılır.
 describe('Bildirim idempotency (PostgreSQL entegrasyon)', () => {
   let db: DataSource;
@@ -80,6 +93,33 @@ describe('Bildirim idempotency (PostgreSQL entegrasyon)', () => {
       await db.query(`DROP SCHEMA "${schema}" CASCADE`);
       await db.destroy();
     }
+  });
+
+  it('yorum olayı tekrar teslim edilse de yalnızca iş emrinin sahibine bir hesap bildirimi oluşturur', async () => {
+    const event = commentedEvent(5);
+    const controller = new NotificationEventsController(service);
+    const first = rmqContext();
+    const replay = rmqContext();
+    await controller.onWorkOrderCommented(event, first.context);
+    await controller.onWorkOrderCommented(event, replay.context);
+
+    expect(first.channel.ack).toHaveBeenCalledTimes(1);
+    expect(replay.channel.ack).toHaveBeenCalledTimes(1);
+    const rows = await db.getRepository(Notification).findBy({ eventId: event.eventId });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      accountId: 42, workforceUserId: null, type: NotificationType.WORK_ORDER_COMMENTED,
+      entityType: 'WORK_ORDER', entityId: event.workOrder.id,
+    });
+  });
+
+  it('kendi iş emrine yorum yazan hesaba bildirim oluşturmaz', async () => {
+    const event = commentedEvent(42);
+    const { channel, context } = rmqContext();
+    await new NotificationEventsController(service).onWorkOrderCommented(event, context);
+
+    expect(channel.ack).toHaveBeenCalledTimes(1);
+    expect(await countFor(event.eventId)).toBe(0);
   });
 
   it('ekibin her üyesi için bir bildirim oluşturur', async () => {

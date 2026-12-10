@@ -1,4 +1,4 @@
-export type NotificationType = 'WORK_ORDER_ASSIGNED' | 'WORK_ORDER_OVERDUE';
+export type NotificationType = 'WORK_ORDER_ASSIGNED' | 'WORK_ORDER_OVERDUE' | 'WORK_ORDER_COMMENTED';
 
 export type AppNotification = {
   id: number;

@@ -1,4 +1,5 @@
 import { http } from './http';
+import type { WorkOrderComment } from '../types/work-order';
 import type { PaginatedResponse } from '../types/pagination';
 import type {ChangeStatusPayload,CreateWorkOrderPayload,ListWorkOrdersParams,TeamSuggestions,UpdateWorkOrderPayload,WorkOrder,WorkOrderDetail,WorkOrderRecord,WorkOrderHistoryItem,WorkOrderLocation,WorkOrdersMapFilters,WorkOrdersMapResponse,} from '../types/work-order';
 
@@ -60,4 +61,28 @@ export async function searchWorkOrderAddresses(query: string, signal?: AbortSign
     signal,
   });
   return data;
+}
+
+export async function listWorkOrderComments(workOrderId: number, page: number, signal?: AbortSignal) {
+  const { data } = await http.get<PaginatedResponse<WorkOrderComment>>(
+    `/work-orders/${workOrderId}/comments`,
+    { params: { page }, signal, showErrorToast: false },
+  );
+  return data;
+}
+
+export async function createWorkOrderComment(workOrderId: number, body: string) {
+  const { data } = await http.post<WorkOrderComment>(`/work-orders/${workOrderId}/comments`, { body });
+  return data;
+}
+
+export async function updateWorkOrderComment(workOrderId: number, commentId: number, body: string) {
+  const { data } = await http.patch<WorkOrderComment>(
+    `/work-orders/${workOrderId}/comments/${commentId}`, { body },
+  );
+  return data;
+}
+
+export async function deleteWorkOrderComment(workOrderId: number, commentId: number) {
+  await http.delete(`/work-orders/${workOrderId}/comments/${commentId}`);
 }

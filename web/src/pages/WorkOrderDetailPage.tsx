@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthContext';
 import NearbyStaffCard from '../components/NearbyStaffCard';
 import PageHeader from '../components/PageHeader';
 import StatusChangeModal from '../components/StatusChangeModal';
+import WorkOrderComments from '../components/WorkOrderComments';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
 import WorkOrderMap from '../components/WorkOrderMap';
 import { CircleMarker } from 'react-leaflet';
@@ -194,6 +195,7 @@ export default function WorkOrderDetailPage() {
                   />
                 )}
               </Card>
+              <WorkOrderComments key={wo.id} workOrderId={wo.id} />
             </Col>
           </Row>
 
