@@ -45,6 +45,12 @@ describe('workforce-service validateEnv', () => {
     expect(() => validateEnv({ ...validEnv, TIMESHEET_HOLIDAYS_JSON: value })).toThrow('TIMESHEET_HOLIDAYS_JSON');
   });
 
+  it('özet cron’u varsayılan olarak 5 dakikada bir çalışır', () => {
+    expect(validateEnv(validEnv).DASHBOARD_SUMMARY_CRON).toBe('*/5 * * * *');
+    expect(validateEnv({ ...validEnv, DASHBOARD_SUMMARY_CRON: '* * * * *' }).DASHBOARD_SUMMARY_CRON).toBe('* * * * *');
+    expect(() => validateEnv({ ...validEnv, DASHBOARD_SUMMARY_CRON: '61 * * * *' })).toThrow('DASHBOARD_SUMMARY_CRON');
+  });
+
   it('OVERDUE_CHECK_CRON geliştirmede her dakikaya düşürülebilir', () => {
     expect(validateEnv({ ...validEnv, OVERDUE_CHECK_CRON: '* * * * *' }).OVERDUE_CHECK_CRON).toBe('* * * * *');
   });

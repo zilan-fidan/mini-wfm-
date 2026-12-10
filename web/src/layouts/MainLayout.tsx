@@ -4,6 +4,7 @@ import {
   BellOutlined,
   CalendarOutlined,
   ControlOutlined,
+  DashboardOutlined,
   FileTextOutlined,
   EnvironmentOutlined,
   MoonOutlined,
@@ -15,10 +16,9 @@ import {
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { Avatar, Button, Flex, Layout, Menu, Segmented, Typography } from 'antd';
-import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
-import { listWorkOrders } from '../api/work-orders.api';
+import { useDashboardSummary } from '../hooks/useDashboardSummary';
 import sidebarBrandImage from '../assets/mini-wfm-sidebar.png';
 import { ROLE_LABELS, useAuth } from '../auth/AuthContext';
 import NotificationBell from '../components/NotificationBell';
@@ -33,6 +33,7 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
     label: 'Operasyon',
     icon: <ControlOutlined />,
     items: [
+      { key: '/', label: 'Ana Sayfa', icon: <DashboardOutlined /> },
       { key: '/work-orders', label: 'İş Emirleri', icon: <FileTextOutlined /> },
       { key: '/map', label: 'Harita', icon: <EnvironmentOutlined /> },
       { key: '/shifts', label: 'Vardiyalar', icon: <CalendarOutlined /> },
@@ -77,12 +78,8 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
   const [openGroup, setOpenGroup] = useState<string>();
 
   // Menüde "İş Emirleri" yanında süren (açık/atanmış/devam eden) iş emri sayısı
-  const { data: activeWorkOrders } = useQuery({
-    queryKey: ['work-orders', 'kpi', 'active'],
-    queryFn: () => listWorkOrders({ limit: 1, status: ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] }),
-    enabled: !!user,
-  });
-  const badges: Record<string, number | undefined> = { '/work-orders': activeWorkOrders?.total };
+  const { data: summary } = useDashboardSummary({ enabled: !!user, poll: true });
+  const badges: Record<string, number | undefined> = { '/work-orders': summary?.openWorkOrders };
 
   const menuItems: MenuProps['items'] = NAV_GROUPS.map((group) => {
     const children = group.items

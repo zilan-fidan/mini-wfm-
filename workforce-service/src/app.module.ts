@@ -14,6 +14,7 @@ import { AccountsModule } from './account/accounts.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
+import { DashboardSummaryModule } from './dashboard/dashboard-summary.module';
 import { RedisModule } from './common/redis/redis.module';
 
 import { LocationQueryLogger } from './common/geo/location-query.logger';
@@ -26,6 +27,7 @@ import { LocationQueryLogger } from './common/geo/location-query.logger';
 }),
     CorrelationModule,
     RedisModule,
+    DashboardSummaryModule,
     // Zamanlanmış işler (SchedulerRegistry); geciken iş emri kontrolü WorkOrdersModule'de kaydedilir
     ScheduleModule.forRoot(),
     AccountsModule,

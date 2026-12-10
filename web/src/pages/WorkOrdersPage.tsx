@@ -1,13 +1,10 @@
-import { ClockCircleOutlined, ExclamationCircleOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
+import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Card, Checkbox, Col, Empty, Flex, Input, Row, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Checkbox, Flex, Input, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { listTeams } from '../api/teams.api';
-import KpiCard from '../components/dashboard/KpiCard';
-import WeeklyBarChart, { type WeeklyPoint } from '../components/dashboard/WeeklyBarChart';
 import { listWorkOrders } from '../api/work-orders.api';
 import { useAuth } from '../auth/AuthContext';
 import PageHeader from '../components/PageHeader';
@@ -72,55 +69,6 @@ export default function WorkOrdersPage() {
     queryFn: () => listWorkOrders(params),
     placeholderData: keepPreviousData,
   });
-
-  // ---- Özet (filtrelerden bağımsız) ----
-  const total = useQuery({ queryKey: ['work-orders', 'kpi', 'total'], queryFn: () => listWorkOrders({ limit: 1 }) });
-  const active = useQuery({ queryKey: ['work-orders', 'kpi', 'active'], queryFn: () => listWorkOrders({ limit: 1, status: ACTIVE_WORK_ORDER_STATUSES }) });
-  const urgent = useQuery({
-    queryKey: ['work-orders', 'kpi', 'urgent'],
-    queryFn: () => listWorkOrders({ limit: 1, status: ACTIVE_WORK_ORDER_STATUSES, priority: 'URGENT' }),
-  });
-  const overdueKpi = useQuery({ queryKey: ['work-orders', 'kpi', 'overdue'], queryFn: () => listWorkOrders({ limit: 1, overdue: true }) });
-  const activeTeams = useQuery({ queryKey: ['teams', 'kpi', 'active'], queryFn: () => listTeams({ limit: 1, isActive: true }) });
-  // Ekip durumu ve haftalık dağılım son 100 iş emrinden hesaplanır
-  const recent = useQuery({
-    queryKey: ['work-orders', 'recent'],
-    queryFn: () => listWorkOrders({ limit: 100, sortBy: 'createdAt', sortOrder: 'desc' }),
-  });
-
-  const teamStatus = useMemo(() => {
-    const map = new Map<number, { id: number; name: string; total: number; completed: number; byStatus: Record<string, number> }>();
-    for (const wo of recent.data?.data ?? []) {
-      if (!wo.team || wo.status === 'CANCELLED') continue;
-      const row = map.get(wo.team.id) ?? { id: wo.team.id, name: wo.team.name, total: 0, completed: 0, byStatus: {} };
-      row.total += 1;
-      if (wo.status === 'COMPLETED') row.completed += 1;
-      row.byStatus[wo.status] = (row.byStatus[wo.status] ?? 0) + 1;
-      map.set(wo.team.id, row);
-    }
-    return [...map.values()]
-      .map((r) => {
-        const activeEntries = Object.entries(r.byStatus).filter(([st]) => st !== 'COMPLETED');
-        const main = (activeEntries.sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'COMPLETED') as WorkOrderStatus;
-        return { ...r, main, active: r.total - r.completed, pct: Math.round((r.completed / r.total) * 100) };
-      })
-      .sort((a, b) => b.active - a.active || b.total - a.total)
-      .slice(0, 5);
-  }, [recent.data]);
-
-  const weekly = useMemo<WeeklyPoint[]>(() => {
-    const start = dayjs().startOf('week');
-    const list = recent.data?.data ?? [];
-    return Array.from({ length: 7 }, (_, i) => {
-      const day = start.add(i, 'day');
-      return {
-        label: day.format('ddd'),
-        fullLabel: day.format('D MMMM dddd'),
-        a: list.filter((wo) => dayjs(wo.createdAt).isSame(day, 'day')).length,
-        b: list.filter((wo) => dayjs(wo.dueAt).isSame(day, 'day')).length,
-      };
-    });
-  }, [recent.data]);
 
   // Filtre değişince ilk sayfaya dön
   const withReset =
@@ -242,93 +190,6 @@ export default function WorkOrdersPage() {
           </Space>
         }
       />
-
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={12} xl={6}>
-          <KpiCard
-            icon={<FileTextOutlined />}
-            title="Toplam İş Emri"
-            value={total.data?.total ?? 0}
-            loading={total.isLoading}
-            badge={active.data ? `${active.data.total} aktif` : undefined}
-          />
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <KpiCard
-            icon={<TeamOutlined />}
-            title="Aktif Saha Ekibi"
-            value={activeTeams.data?.total ?? 0}
-            loading={activeTeams.isLoading}
-            badge={recent.data ? `${teamStatus.filter((t) => t.active > 0).length} görevde` : undefined}
-          />
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <KpiCard
-            icon={<ExclamationCircleOutlined />}
-            tone="danger"
-            title="Acil Müdahale"
-            value={urgent.data?.total ?? 0}
-            loading={urgent.isLoading}
-          />
-        </Col>
-        <Col xs={24} sm={12} xl={6}>
-          <KpiCard
-            icon={<ClockCircleOutlined />}
-            tone="navy"
-            title="Geciken"
-            value={overdueKpi.data?.total ?? 0}
-            loading={overdueKpi.isLoading}
-            badge={overdueKpi.data ? (overdueKpi.data.total > 0 ? 'Takip et' : 'Yok') : undefined}
-            badgeTone={overdueKpi.data && overdueKpi.data.total > 0 ? 'danger' : 'success'}
-          />
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} lg={12}>
-          <Card className="page-card dash-card" title="Saha Operasyon & Ekip Durumu" loading={recent.isLoading} style={{ height: '100%' }}>
-            {teamStatus.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Ekibe atanmış iş emri yok" />
-            ) : (
-              <div className="team-status">
-                {teamStatus.map((t) => (
-                  <div className="team-status__row" key={t.id}>
-                    <div className="team-status__icon">
-                      <TeamOutlined />
-                    </div>
-                    <div className="team-status__main">
-                      <div className="team-status__head">
-                        <Link to={`/teams/${t.id}`} className="team-status__name">
-                          {t.name}
-                        </Link>
-                        <StatusBadge status={t.main} />
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          {t.completed}/{t.total} tamamlandı
-                        </Typography.Text>
-                        <span className="team-status__pct">%{t.pct}</span>
-                      </div>
-                      <div className="team-status__track" role="progressbar" aria-valuenow={t.pct} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="team-status__fill" style={{ width: `${t.pct}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </Col>
-        <Col xs={24} lg={12}>
-          <Card
-            className="page-card dash-card"
-            title="Haftalık İş Emri Dağılımı"
-            extra={<Typography.Text type="secondary">Bu hafta</Typography.Text>}
-            loading={recent.isLoading}
-            style={{ height: '100%' }}
-          >
-            <WeeklyBarChart data={weekly} seriesA="Oluşturulan" seriesB="Son tarihi gelen" />
-          </Card>
-        </Col>
-      </Row>
 
       {selectedTeamId !== undefined && (
         <TeamFieldOverview

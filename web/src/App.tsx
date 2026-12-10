@@ -1,12 +1,13 @@
 import { ConfigProvider } from 'antd';
 import trTR from 'antd/locale/tr_TR';
 import { useLayoutEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { GuestOnly, RequireAuth } from './auth/RequireAuth';
 import RequireRole from './auth/RequireRole';
 import MainLayout from './layouts/MainLayout';
 import AccountNotificationsPage from './pages/AccountNotificationsPage';
 import AccountsPage from './pages/AccountsPage';
+import DashboardPage from './pages/DashboardPage';
 import MapPage from './pages/MapPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -52,7 +53,7 @@ export default function App() {
         {/* Bilinmeyen adresler (404) dahil her şey giriş gerektirir */}
         <Route element={<RequireAuth />}>
           <Route element={<MainLayout darkMode={darkMode} onDarkModeChange={setDarkMode} />}>
-            <Route path="/" element={<Navigate to="/work-orders" replace />} />
+            <Route index element={<DashboardPage />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/work-orders" element={<WorkOrdersPage />} />
             <Route path="/work-orders/:id" element={<WorkOrderDetailPage />} />

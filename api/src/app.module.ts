@@ -16,6 +16,7 @@ import { AuthModule } from './auth/auth.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
+import { DashboardSummaryModule } from './dashboard/dashboard-summary.module';
 import { RedisModule } from './common/redis/redis.module';
 import { GeoModule } from './geo/geo.module';
 
@@ -24,6 +25,7 @@ import { GeoModule } from './geo/geo.module';
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     CorrelationModule,
     RedisModule,
+    DashboardSummaryModule,
     GeoModule,
     ShiftsModule,
     WorkOrdersModule,
