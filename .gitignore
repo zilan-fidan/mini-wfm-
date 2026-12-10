@@ -10,3 +10,5 @@ dist/
 .vscode/
 
 *.tsbuildinfo
+
+/workforce-service/uploads/

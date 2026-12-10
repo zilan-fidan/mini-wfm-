@@ -6,6 +6,7 @@ import { loadHolidayCalendar, type HolidayCalendar } from '../shifts/calc/holida
 export type WorkforceEnv = {
   NODE_ENV: 'development' | 'production' | 'test';
   PORT: number;
+  WORK_ORDER_ATTACHMENTS_DIR: string;
   REDIS_URL: string;
   DB_HOST: string;
   DB_PORT: number;
@@ -47,6 +48,8 @@ export const envValidationSchema = Joi.object<WorkforceEnv>({
     .default('redis://127.0.0.1:6379'),
 
   PORT: Joi.number().port().default(4001),
+
+  WORK_ORDER_ATTACHMENTS_DIR: Joi.string().trim().default('./uploads/work-order-attachments'),
 
   DB_HOST: Joi.string().required(),
   DB_PORT: Joi.number().port().default(5432),

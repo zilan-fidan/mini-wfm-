@@ -17,11 +17,16 @@ import { WorkOrderComment } from './entities/work-order-comment.entity';
 import { WorkOrderCommentsController } from './work-order-comments.controller';
 import { WorkOrderCommentsService } from './work-order-comments.service';
 
+import { WorkOrderAttachment } from './entities/work-order-attachment.entity';
+import { WorkOrderAttachmentsController } from './work-order-attachments.controller';
+import { WorkOrderAttachmentsService } from './work-order-attachments.service';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       WorkOrder,
       WorkOrderComment,
+      WorkOrderAttachment,
       WorkOrderStatusHistory,
       Team,
       WorkforceUser,
@@ -29,8 +34,8 @@ import { WorkOrderCommentsService } from './work-order-comments.service';
     CorrelationModule,
     EventsModule,
   ],
-  controllers: [WorkOrdersController, TeamSuggestionsController, WorkOrderCommentsController],
-  providers: [WorkOrdersService, TeamSuggestionsService, OverdueWorkOrdersService, OverdueCheckJob, WorkOrderCommentsService],
+  controllers: [WorkOrdersController, TeamSuggestionsController, WorkOrderCommentsController, WorkOrderAttachmentsController],
+  providers: [WorkOrdersService, TeamSuggestionsService, OverdueWorkOrdersService, OverdueCheckJob, WorkOrderCommentsService, WorkOrderAttachmentsService],
   exports: [WorkOrdersService],
 })
 export class WorkOrdersModule {}

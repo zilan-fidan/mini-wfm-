@@ -129,3 +129,13 @@ export type WorkOrderComment = {
   updatedAt: string;
   edited: boolean;
 };
+
+export type WorkOrderAttachment = {
+  id: number;
+  workOrderId: number;
+  uploadedById: number;
+  originalName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'application/pdf';
+  sizeBytes: number;
+  createdAt: string;
+};
