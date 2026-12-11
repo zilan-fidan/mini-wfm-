@@ -1,33 +1,45 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Flex, Input, List, Pagination, Popconfirm, Typography } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Alert, Avatar, Button, Flex, Input, List, Pagination, Popconfirm, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import {createWorkOrderComment, deleteWorkOrderComment, listWorkOrderComments, updateWorkOrderComment,} from '../api/work-orders.api';
+import {createWorkOrderComment, deleteWorkOrderComment, updateWorkOrderComment,} from '../api/work-orders.api';
 import { useAuth } from '../auth/AuthContext';
+import { useWorkOrderComments, workOrderCommentKey } from '../hooks/useWorkOrderInteractions';
 import { formatDateTime } from '../utils/date';
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 const commentLength = (body: string) => Array.from(body.trim()).length;
 const validBody = (body: string) => commentLength(body) > 0 && commentLength(body) <= 2000;
 
-export default function WorkOrderComments({ workOrderId }: { workOrderId: number }) {
+function formatCommentAge(createdAt: string, now: number) {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(createdAt)) / 60000));
+  if (minutes < 1) return 'az önce';
+  if (minutes < 60) return `${minutes} dk önce`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} sa önce`;
+  return `${Math.floor(minutes / 1440)} gün önce`;
+}
+
+type Props = {
+  workOrderId: number;
+  firstPage: ReturnType<typeof useWorkOrderComments>;
+};
+
+export default function WorkOrderComments({ workOrderId, firstPage }: Props) {
   const { user, canPlan } = useAuth();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState('');
   const [edit, setEdit] = useState<{ id: number; body: string } | null>(null);
   const [now, setNow] = useState(Date.now);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
-  const queryKey = ['work-orders', 'comments', workOrderId];
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey: [...queryKey, page],
-    queryFn: ({ signal }) => listWorkOrderComments(workOrderId, page, signal),
-  });
+  const queryKey = workOrderCommentKey(workOrderId);
+  const laterPage = useWorkOrderComments(workOrderId, page, page !== 1);
+  const { data, isPending, isError, refetch } = page === 1 ? firstPage : laterPage;
 
   useEffect(() => {
-    if (!canPlan) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [canPlan]);
+  }, []);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const create = useMutation({
@@ -35,7 +47,7 @@ export default function WorkOrderComments({ workOrderId }: { workOrderId: number
     onSuccess: async () => {
       setDraft('');
       await refresh();
-      const current = queryClient.getQueryData<typeof data>([...queryKey, page]);
+      const current = queryClient.getQueryData<typeof data>([...queryKey, 1]);
       if (current) setPage(Math.max(1, Math.ceil(current.total / current.limit)));
     },
   });
@@ -57,117 +69,140 @@ export default function WorkOrderComments({ workOrderId }: { workOrderId: number
   const saving = create.isPending || update.isPending || remove.isPending;
 
   return (
-    <Card className="page-card" title="Yorumlar" style={{ marginTop: 20 }}>
-      <Flex vertical gap={16}>
-        {isError ? (
-          <Alert
-            type="error"
-            showIcon
-            message="Yorumlar yüklenemedi"
-            action={<Button size="small" onClick={() => void refetch()}>Yeniden dene</Button>}
-          />
-        ) : (
-          <List
-            loading={isPending}
-            dataSource={data?.data ?? []}
-            locale={{ emptyText: 'Henüz yorum yok' }}
-            renderItem={(comment) => {
-              const canEdit = canPlan && user?.id === comment.authorId
-                && now - Date.parse(comment.createdAt) <= EDIT_WINDOW_MS;
-              const canDelete = canEdit || user?.role === 'ADMIN';
-              const editing = edit?.id === comment.id;
+    <Flex vertical gap={16}>
+      {isError ? (
+        <Alert
+          type="error"
+          showIcon
+          message="Yorumlar yüklenemedi"
+          action={<Button size="small" onClick={() => void refetch()}>Yeniden dene</Button>}
+        />
+      ) : (
+        <List
+          loading={isPending}
+          dataSource={data?.data ?? []}
+          locale={{ emptyText: 'Henüz yorum yok' }}
+          renderItem={(comment) => {
+            const canEdit = canPlan && user?.id === comment.authorId
+              && now - Date.parse(comment.createdAt) <= EDIT_WINDOW_MS;
+            const confirmingDelete = confirmDeleteId === comment.id;
+            const editing = edit?.id === comment.id;
 
-              return (
-                <List.Item>
-                  <Flex vertical gap={8} style={{ width: '100%' }}>
-                    <Flex gap={8} align="baseline" wrap>
-                      <Typography.Text strong style={{ color: 'var(--lilac-accent)' }}>
-                        {comment.authorName}
-                      </Typography.Text>
-                      <Typography.Text type="secondary">
-                        {formatDateTime(comment.createdAt)}{comment.edited && ' · Düzenlendi'}
-                      </Typography.Text>
-                    </Flex>
-                    {editing ? (
-                      <form onSubmit={(event) => {
-                        event.preventDefault();
-                        if (canEdit && validBody(edit.body) && !saving) update.mutate(edit);
-                      }}>
-                        <Flex vertical gap={8}>
-                          <Input.TextArea
-                            aria-label="Yorumu düzenle"
-                            autoSize={{ minRows: 2, maxRows: 8 }}
-                            value={edit.body}
-                            disabled={saving}
-                            onChange={(event) => setEdit({ id: comment.id, body: event.target.value })}
-                          />
-                          {!canEdit && <Typography.Text type="secondary">Düzenleme süresi doldu.</Typography.Text>}
-                          <Flex gap={8} wrap>
-                            <Button size="small" htmlType="submit" type="primary" loading={update.isPending}
-                              disabled={!canEdit || !validBody(edit.body) || saving}>Kaydet</Button>
-                            <Button size="small" disabled={saving} onClick={() => setEdit(null)}>Vazgeç</Button>
-                            <Typography.Text type={commentLength(edit.body) > 2000 ? 'danger' : 'secondary'}>
-                              {commentLength(edit.body)} / 2.000
-                            </Typography.Text>
-                          </Flex>
-                        </Flex>
-                      </form>
-                    ) : (
-                      <Typography.Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                        {comment.body}
-                      </Typography.Text>
-                    )}
-                    <Flex gap={8}>
-                      {canEdit && !editing && (
-                        <Button size="small" disabled={saving}
-                          onClick={() => setEdit({ id: comment.id, body: comment.body })}>Düzenle</Button>
-                      )}
-                      {canDelete && (
-                        <Popconfirm title="Yorum silinsin mi?" okText="Sil" cancelText="Vazgeç"
-                          onConfirm={() => remove.mutateAsync(comment.id)}>
-                          <Button size="small" danger disabled={saving}>Sil</Button>
-                        </Popconfirm>
-                      )}
-                    </Flex>
+            return (
+              <List.Item>
+                <Flex vertical gap={8} style={{ width: '100%' }}>
+                  <Flex gap={8} align="center" wrap>
+                    <Avatar size="small" style={{ backgroundColor: 'var(--lilac-accent)', color: '#fff' }}>
+                      {Array.from(comment.authorName.trim())[0]?.toLocaleUpperCase('tr-TR') || '?'}
+                    </Avatar>
+                    <Typography.Text strong style={{ color: 'var(--lilac-accent)' }}>
+                      {comment.authorName}
+                    </Typography.Text>
+                    <Typography.Text type="secondary" title={formatDateTime(comment.createdAt)}>
+                      {formatCommentAge(comment.createdAt, now)}{comment.edited && ' (düzenlendi)'}
+                    </Typography.Text>
                   </Flex>
-                </List.Item>
-              );
-            }}
-          />
-        )}
-        {data && (data.total > data.limit || page > 1) && (
-          <Pagination
-            current={page} pageSize={data.limit} total={data.total} showSizeChanger={false}
-            disabled={saving}
-            onChange={(nextPage) => { setEdit(null); setPage(nextPage); }}
-          />
-        )}
-        {canPlan && (
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            if (validBody(draft) && !saving) create.mutate(draft);
-          }}>
-            <Flex vertical gap={8}>
-              <Input.TextArea
-                aria-label="Yeni yorum"
-                placeholder="Yorum yazın"
-                autoSize={{ minRows: 2, maxRows: 8 }}
-                value={draft}
-                disabled={saving}
-                onChange={(event) => setDraft(event.target.value)}
-              />
-              <Flex align="center" justify="space-between" gap={8} wrap>
-                <Typography.Text type={commentLength(draft) > 2000 ? 'danger' : 'secondary'}>
-                  {commentLength(draft)} / 2.000
-                </Typography.Text>
-                <Button type="primary" htmlType="submit" loading={create.isPending} disabled={!validBody(draft) || saving}>
-                  Yorum gönder
-                </Button>
-              </Flex>
+                  {editing ? (
+                    <form onSubmit={(event) => {
+                      event.preventDefault();
+                      if (validBody(edit.body) && !saving) update.mutate(edit);
+                    }}>
+                      <Flex vertical gap={8}>
+                        <Input.TextArea
+                          aria-label="Yorumu düzenle"
+                          autoSize={{ minRows: 2, maxRows: 8 }}
+                          value={edit.body}
+                          disabled={saving}
+                          onChange={(event) => setEdit({ id: comment.id, body: event.target.value })}
+                        />
+                        {!canEdit && <Typography.Text type="secondary">Düzenleme süresi doldu.</Typography.Text>}
+                        <Flex gap={8} wrap>
+                          <Button size="small" htmlType="submit" type="primary" loading={update.isPending}
+                            disabled={!validBody(edit.body) || saving}>Kaydet</Button>
+                          <Button size="small" disabled={saving} onClick={() => setEdit(null)}>Vazgeç</Button>
+                          <Typography.Text type={commentLength(edit.body) > 2000 ? 'danger' : 'secondary'}>
+                            {commentLength(edit.body)} / 2.000
+                          </Typography.Text>
+                        </Flex>
+                      </Flex>
+                    </form>
+                  ) : (
+                    <Typography.Text style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                      {comment.body}
+                    </Typography.Text>
+                  )}
+                  <Flex gap={8}>
+                    {canEdit && !editing && (
+                      <Button size="small" disabled={saving}
+                        onClick={() => setEdit({ id: comment.id, body: comment.body })}>Düzenle</Button>
+                    )}
+                    {(canEdit || confirmingDelete) && (
+                      <Popconfirm
+                        title="Yorum silinsin mi?"
+                        okText="Sil"
+                        cancelText="Vazgeç"
+                        open={confirmingDelete}
+                        onOpenChange={(open) => setConfirmDeleteId(open ? comment.id : null)}
+                        onConfirm={async () => {
+                          try {
+                            await remove.mutateAsync(comment.id);
+                          } catch {
+                            // HTTP istemcisi sunucunun 409 mesajını gösterir.
+                          } finally {
+                            setConfirmDeleteId(null);
+                          }
+                        }}
+                      >
+                        <Button size="small" danger disabled={saving || !canEdit}
+                          style={{ visibility: canEdit ? undefined : 'hidden' }}>Sil</Button>
+                      </Popconfirm>
+                    )}
+                  </Flex>
+                </Flex>
+              </List.Item>
+            );
+          }}
+        />
+      )}
+      {data && (data.total > data.limit || page > 1) && (
+        <Pagination
+          current={page} pageSize={data.limit} total={data.total} showSizeChanger={false}
+          disabled={saving}
+          onChange={(nextPage) => { setEdit(null); setConfirmDeleteId(null); setPage(nextPage); }}
+        />
+      )}
+      {canPlan && (
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (validBody(draft) && !saving) create.mutate(draft);
+        }}>
+          <Flex vertical gap={8}>
+            <Input.TextArea
+              aria-label="Yeni yorum"
+              aria-keyshortcuts="Control+Enter"
+              placeholder="Yorum yazın"
+              autoSize={{ minRows: 2, maxRows: 8 }}
+              value={draft}
+              disabled={saving}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.ctrlKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+            />
+            <Flex align="center" justify="space-between" gap={8} wrap>
+              <Typography.Text type={commentLength(draft) > 2000 ? 'danger' : 'secondary'}>
+                {commentLength(draft)} / 2.000
+              </Typography.Text>
+              <Button type="primary" htmlType="submit" loading={create.isPending} disabled={!validBody(draft) || saving}>
+                Yorum gönder
+              </Button>
             </Flex>
-          </form>
-        )}
-      </Flex>
-    </Card>
+          </Flex>
+        </form>
+      )}
+    </Flex>
   );
 }

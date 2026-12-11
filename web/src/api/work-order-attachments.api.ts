@@ -13,16 +13,27 @@ export async function listWorkOrderAttachments(workOrderId: number, signal?: Abo
   return data;
 }
 
-export async function uploadWorkOrderAttachment(workOrderId: number, file: File) {
+export async function uploadWorkOrderAttachment(
+  workOrderId: number,
+  file: File,
+  onProgress: (percent: number) => void,
+) {
   const form = new FormData();
   form.append('file', file);
-  const { data } = await http.post<WorkOrderAttachment>(attachmentsPath(workOrderId), form, { showErrorToast: false });
+  const { data } = await http.post<WorkOrderAttachment>(attachmentsPath(workOrderId), form, {
+    showErrorToast: false,
+    onUploadProgress: ({ progress, loaded, total }) => {
+      const fraction = progress ?? (total ? loaded / total : 0);
+      onProgress(Math.min(100, Math.floor(fraction * 100)));
+    },
+  });
   return data;
 }
 
-export async function downloadWorkOrderAttachment(workOrderId: number, attachmentId: number) {
+export async function downloadWorkOrderAttachment(workOrderId: number, attachmentId: number, signal?: AbortSignal) {
   const { data } = await http.get<Blob>(`${attachmentsPath(workOrderId)}/${attachmentId}/download`, {
     responseType: 'blob',
+    signal,
     showErrorToast: false,
   });
   return data;
