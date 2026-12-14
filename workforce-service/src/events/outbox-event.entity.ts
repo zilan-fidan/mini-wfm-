@@ -1,3 +1,4 @@
+import type { StockChangedEvent } from './stock-events';
 import type { LeaveEvent } from './leave-events';
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 import type { WorkOrderEvent } from './work-order-events';
@@ -9,7 +10,7 @@ export class OutboxEvent {
   id: string;
 
   @Column({ type: 'jsonb' })
-  payload: WorkOrderEvent | LeaveEvent;
+  payload: WorkOrderEvent | LeaveEvent | StockChangedEvent;
 
   @Column({ type: 'timestamptz', default: () => 'now()' })
   availableAt: Date;

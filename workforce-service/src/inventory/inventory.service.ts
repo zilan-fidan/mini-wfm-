@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { DataSource, EntityManager, In, MoreThan } from 'typeorm';
 import { Team } from '../teams/entities/team.entity';
-import { Material, MaterialComponent, MaterialSubstitute, StockBalance, Warehouse, WarehouseLink } from './inventory.entity';
+import { Material, MaterialComponent, MaterialSubstitute, StockBalance, StockMovement, Warehouse, WarehouseLink } from './inventory.entity';
 
 type WarehouseInput = Omit<Warehouse, 'id'>;
 type MaterialInput = Omit<Material, 'id'>;
@@ -79,6 +79,10 @@ export class InventoryService {
     return manager.findOneBy(Material, { id });
   }
 
+  lockMaterial(manager: EntityManager, id: number) {
+    return manager.findOne(Material, { where: { id }, lock: { mode: 'pessimistic_write' } });
+  }
+
   materialsByIds(manager: EntityManager, ids: number[]) {
     return manager.findBy(Material, { id: In(ids) });
   }
@@ -92,7 +96,15 @@ export class InventoryService {
   }
 
   hasStock(manager: EntityManager, materialId: number) {
+    return manager.existsBy(StockBalance, { materialId, quantity: MoreThan(0) });
+  }
+
+  hasStockRecord(manager: EntityManager, materialId: number) {
     return manager.existsBy(StockBalance, { materialId });
+  }
+
+  hasStockHistory(manager: EntityManager, materialId: number) {
+    return manager.existsBy(StockMovement, { materialId });
   }
 
   isUsedInKit(manager: EntityManager, id: number) {
