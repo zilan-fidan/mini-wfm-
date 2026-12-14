@@ -10,9 +10,10 @@ export type AppNotification = {
   createdAt: string;
 };
 
-export type AccountNotification = Omit<AppNotification, 'workforceUserId'> & {
+export type AccountNotification = Omit<AppNotification, 'workforceUserId' | 'type'> & {
+  type: NotificationType | 'LEAVE_REQUESTED' | 'LEAVE_DECIDED' | 'LEAVE_EXPIRED';
   readAt: string | null;
-  entityType: 'WORK_ORDER' | null;
+  entityType: 'WORK_ORDER' | 'LEAVE_REQUEST' | null;
   entityId: number | null;
 };
 

@@ -28,7 +28,9 @@ describe('Vardiya yazmalarında ortak kilitleme', () => {
       merge: jest.fn((...values) => Object.assign({}, ...values)),
       save: jest.fn(async (data) => data),
     };
-    const manager = { getRepository: (entity: unknown) => {
+    const manager = {
+      findBy: jest.fn().mockResolvedValue([]),
+      getRepository: (entity: unknown) => {
       if (entity === WorkforceUser) return { createQueryBuilder: () => people };
       if (entity === Shift) return repository;
       throw new Error('Beklenmeyen repository');

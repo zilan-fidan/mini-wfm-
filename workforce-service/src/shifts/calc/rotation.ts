@@ -286,6 +286,7 @@ export function buildRotationPlan(
   existingShifts: readonly ExistingShift[],
   request: RotationRequest,
   options: RotationOptions = DEFAULT_ROTATION_OPTIONS,
+  isUnavailable?: (memberId: number, interval: Interval) => boolean,
 ): RotationPlan {
   const error = validateRotationRequest(request);
   if (error) throw new Error(error);
@@ -312,6 +313,7 @@ export function buildRotationPlan(
    * Yeni vardiya plan içi iki vardiyanın arasına düşerse REST iki komşuya da bakar.
    */
   const isEligible = (member: RotationMember, interval: Interval): boolean => {
+    if (isUnavailable?.(member.id, interval)) return false;
     const known = [...existingByMember.get(member.id)!, ...plannedByMember.get(member.id)!];
     if (known.some((shift) => overlapMinutes(shift, interval) > 0)) return false;
     return checkWorkRules(known, [interval], options.workRules).length === 0;

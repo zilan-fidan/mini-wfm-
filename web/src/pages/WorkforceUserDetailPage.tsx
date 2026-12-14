@@ -3,11 +3,12 @@ import { EditOutlined } from '@ant-design/icons';
 import { Breadcrumb, Button, Card, Descriptions, Result, Skeleton, Tabs, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { getWorkforceUser } from '../api/workforce-users.api';
 import { useAuth } from '../auth/AuthContext';
 import PageHeader from '../components/PageHeader';
 import StatusTag from '../components/StatusTag';
+import LeaveTable from '../components/LeaveTable';
 import NotificationList from '../components/NotificationList';
 import TimesheetCard from '../components/TimesheetCard';
 import WorkforceUserFormModal from '../components/WorkforceUserFormModal';
@@ -18,6 +19,9 @@ const formatDate = (value: string) => dayjs(value).format('DD.MM.YYYY HH:mm');
 export default function WorkforceUserDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const leavePage = Number(params.get('leavePage'));
+  const currentLeavePage = Number.isInteger(leavePage) && leavePage > 0 && leavePage <= 2147483647 ? leavePage : 1;
   const { canManage } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -101,6 +105,22 @@ export default function WorkforceUserDetailPage() {
             style={{ marginTop: 20 }}
             items={[
               { key: 'timesheet', label: 'Puantaj', children: <TimesheetCard workforceUserId={user.id} /> },
+              {
+                key: 'leaves',
+                label: 'İzinler',
+                children: <Card className="page-card">
+                  <LeaveTable
+                    filters={{ workforceUserId: user.id, page: currentLeavePage, limit: 20 }}
+                    detailSearch={`?workforceUserId=${user.id}&page=${currentLeavePage}`}
+                    onPageChange={(page) => setParams((previous) => {
+                      const next = new URLSearchParams(previous);
+                      if (page === 1) next.delete('leavePage');
+                      else next.set('leavePage', String(page));
+                      return next;
+                    })}
+                  />
+                </Card>,
+              },
               {
                 key: 'notifications',
                 label: 'Bildirimler',

@@ -1,3 +1,4 @@
+import { LeaveRequest } from '../leaves/leave-request.entity';
 import { loadHolidayCalendar } from './calc/holiday-calendar';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
@@ -23,7 +24,7 @@ describe('Aylık puantaj (PostgreSQL entegrasyon)', () => {
   const local = (iso: string) => new Date(`${iso}+03:00`);
 
   beforeAll(async () => {
-    const entities = [Shift, WorkforceUser, Team, Account];
+    const entities = [LeaveRequest, Shift, WorkforceUser, Team, Account];
     const tables = getMetadataArgsStorage().tables.filter((table) => entities.includes(table.target as typeof Shift));
     const originalSchemas = tables.map((table) => table.schema);
     tables.forEach((table) => { table.schema = schema; });

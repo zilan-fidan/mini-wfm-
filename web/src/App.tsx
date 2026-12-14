@@ -9,6 +9,7 @@ import AccountNotificationsPage from './pages/AccountNotificationsPage';
 import AccountsPage from './pages/AccountsPage';
 import DashboardPage from './pages/DashboardPage';
 import MapPage from './pages/MapPage';
+import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -58,6 +59,7 @@ export default function App() {
             <Route path="/work-orders" element={<WorkOrdersPage />} />
             <Route path="/work-orders/:id" element={<WorkOrderDetailPage />} />
             <Route path="/shifts" element={<ShiftsPage />} />
+            <Route path="/leaves/:id?" element={<LeavesPage />} />
             <Route path="/teams" element={<TeamsPage />} />
             <Route path="/teams/:id" element={<TeamDetailPage />} />
             <Route path="/workforce-users" element={<WorkforceUsersPage />} />

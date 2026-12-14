@@ -21,6 +21,9 @@ export default function AccountNotificationList({ accountId, items, loading, onN
         if (notification.entityType === 'WORK_ORDER' && notification.entityId !== null) {
           onNavigate?.();
           navigate(`/work-orders/${notification.entityId}`);
+        } else if (notification.entityType === 'LEAVE_REQUEST' && notification.entityId !== null) {
+          onNavigate?.();
+          navigate(`/leaves/${notification.entityId}`);
         }
       },
     });

@@ -57,8 +57,8 @@ export default function DashboardOverview() {
       value: data && `${data.staffOnShiftToday.onShift} / ${data.staffOnShiftToday.activeTotal}`,
       to: `/shifts?date=${date}`,
     },
-    { title: 'Bekleyen İzin', icon: <HourglassOutlined />, value: data?.pendingLeaves },
-    { title: 'Bugün İzinli', icon: <CalendarOutlined />, value: data?.onLeaveToday },
+    { title: 'Bekleyen İzin', icon: <HourglassOutlined />, value: data?.pendingLeaves, to: '/leaves?status=PENDING' },
+    { title: 'Bugün İzinli', icon: <CalendarOutlined />, value: data?.onLeaveToday, to: `/leaves?status=APPROVED&from=${date}&to=${date}` },
   ];
 
   return (

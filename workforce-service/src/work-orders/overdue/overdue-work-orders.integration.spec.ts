@@ -189,7 +189,7 @@ describe('Geciken iş emri sahiplenme (PostgreSQL entegrasyon)', () => {
 
     expect((await reload(wo.id)).overdueNotifiedAt).toEqual(claim.claimedAt);
     const entries = await db.getRepository(OutboxEvent).find();
-    expect(entries.filter(({ payload }) => payload.workOrder.id === wo.id)).toEqual([
+    expect(entries.filter(({ payload }) => 'workOrder' in payload && payload.workOrder.id === wo.id)).toEqual([
       expect.objectContaining({ payload: expect.objectContaining({ ...claim.draft, eventId: claim.eventId }) }),
     ]);
     expect(await claimedIds()).toEqual([]);
