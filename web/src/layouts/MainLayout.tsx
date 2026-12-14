@@ -1,6 +1,7 @@
 import {
   ArrowLeftOutlined,
   BarChartOutlined,
+  AppstoreOutlined,
   BellOutlined,
   CalendarOutlined,
   ControlOutlined,
@@ -38,6 +39,7 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
       { key: '/map', label: 'Harita', icon: <EnvironmentOutlined /> },
       { key: '/shifts', label: 'Vardiyalar', icon: <CalendarOutlined /> },
       { key: '/leaves', label: 'İzinler', icon: <ScheduleOutlined /> },
+      { key: '/inventory', label: 'Envanter', icon: <AppstoreOutlined /> },
     ],
   },
   {
