@@ -60,11 +60,22 @@ export interface WorkOrderCommentedEvent extends EventEnvelope {
   creatorAccountId: number;
 }
 
+export const WORK_ORDER_MATERIALS_CHANGED = 'workOrderMaterialsChanged';
+
+export interface WorkOrderMaterialsChangedEvent extends EventEnvelope {
+  eventType: typeof WORK_ORDER_MATERIALS_CHANGED;
+  workOrder: WorkOrderSnapshot;
+  reason: 'PLAN_UPDATED' | 'CLOSED';
+  status: string;
+  materials?: { materialId: number; quantity: number }[];
+}
+
 export type WorkOrderEvent =
   | WorkOrderStatusChangedEvent
   | WorkOrderAssignedEvent
   | WorkOrderOverdueEvent
-  | WorkOrderCommentedEvent;
+  | WorkOrderCommentedEvent
+  | WorkOrderMaterialsChangedEvent;
 
 // Servis transaction içinde olayın içeriğini hazırlar; kimlik ve correlation id'yi outbox kaydı ekler
 type Draft<T> = T extends unknown ? Omit<T, 'eventId' | 'eventVersion' | 'correlationId'> : never;

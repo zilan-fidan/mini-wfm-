@@ -1,19 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, EntityManager, In, MoreThan } from 'typeorm';
+import { DataSource, EntityManager, In, MoreThan, type EntityTarget } from 'typeorm';
 import { Team } from '../teams/entities/team.entity';
+import { WorkOrderMaterial } from '../work-orders/materials/work-order-material.entity';
 import { Material, MaterialComponent, MaterialSubstitute, StockBalance, StockMovement, Warehouse, WarehouseLink } from './inventory.entity';
 
 type WarehouseInput = Omit<Warehouse, 'id'>;
 type MaterialInput = Omit<Material, 'id'>;
 
-function componentTable(manager: EntityManager): string {
-  const { schema, tableName } = manager.getRepository(MaterialComponent).metadata;
+export function inventoryTable(manager: EntityManager, entity: EntityTarget<Material | MaterialComponent>): string {
+  const { schema, tableName } = manager.getRepository(entity).metadata;
   const { driver } = manager.connection;
   return [schema, tableName].filter((part): part is string => !!part).map((part) => driver.escape(part)).join('.');
 }
 
-export function lockMaterialCatalog(manager: EntityManager) {
-  return manager.query(`LOCK TABLE ${componentTable(manager)} IN SHARE ROW EXCLUSIVE MODE`);
+export function lockMaterialCatalog(manager: EntityManager, mode: 'SHARE' | 'SHARE ROW EXCLUSIVE' = 'SHARE ROW EXCLUSIVE') {
+  return manager.query(`LOCK TABLE ${inventoryTable(manager, MaterialComponent)} IN ${mode} MODE`);
 }
 
 @Injectable()
@@ -107,6 +108,10 @@ export class InventoryService {
     return manager.existsBy(StockMovement, { materialId });
   }
 
+  isPlannedForWorkOrder(manager: EntityManager, materialId: number) {
+    return manager.existsBy(WorkOrderMaterial, { materialId });
+  }
+
   isUsedInKit(manager: EntityManager, id: number) {
     return manager.existsBy(MaterialComponent, { componentId: id });
   }
@@ -132,7 +137,7 @@ export class InventoryService {
         SELECT unnest($2::int[])
         UNION
         SELECT component.component_id
-        FROM ${componentTable(manager)} AS component
+        FROM ${inventoryTable(manager, MaterialComponent)} AS component
         JOIN descendants ON descendants.id = component.kit_id
         WHERE descendants.id <> $1
       )

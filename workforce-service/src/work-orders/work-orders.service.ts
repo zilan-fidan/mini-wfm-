@@ -13,7 +13,7 @@ import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
 import {CLOSED_WORK_ORDER_STATUSES,IS_OVERDUE_SQL,WORK_ORDER_ALIAS,resolveSortDirection,resolveWorkOrderSortColumn,} from './constants/work-order-list';
 import { workOrderNotFound, workOrderVersionConflict } from './constants/work-order-errors';
 import { WorkOrderOutbox } from '../events/work-order-outbox.service';
-import {WORK_ORDER_ASSIGNED, WORK_ORDER_STATUS_CHANGED, WorkOrderEventDraft} from '../events/work-order-events';
+import {WORK_ORDER_ASSIGNED, WORK_ORDER_MATERIALS_CHANGED, WORK_ORDER_STATUS_CHANGED, WorkOrderEventDraft} from '../events/work-order-events';
 import type { MapWorkOrdersQuery, NearbyWorkOrdersQuery, WorkOrderFilters } from './dto/spatial-work-orders.dto';
 
 type WorkOrderMapRow = Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority' | 'teamId'> & {
@@ -497,6 +497,10 @@ async changeWorkOrderStatus(
 
     if (assignment) {
       drafts.push(assignmentEvent(updated, assignment, changedById, occurredAt));
+    }
+
+    if (toStatus === WorkOrderStatus.COMPLETED || toStatus === WorkOrderStatus.CANCELLED) {
+      drafts.push({ eventType: WORK_ORDER_MATERIALS_CHANGED, occurredAt, workOrder: snapshot, reason: 'CLOSED', status: toStatus });
     }
 
     await this.workOrderEvents.enqueue(manager, drafts.map((draft) => ({ draft })));

@@ -11,5 +11,6 @@ import { InventoryService } from './inventory.service';
   imports: [TypeOrmModule.forFeature([Warehouse, WarehouseLink, Material, MaterialComponent, MaterialSubstitute, StockBalance, StockMovement]), EventsModule],
   controllers: [InventoryController, StockController],
   providers: [InventoryService, StockService],
+  exports: [StockService],
 })
 export class InventoryModule {}
