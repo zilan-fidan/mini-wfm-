@@ -306,6 +306,25 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
     await expectLedgerBalance(materialId);
   });
 
+  it('sıfır stokları arama sonuçlarından sayfalamadan önce gizler', async () => {
+    const { id: warehouseId } = await warehouse('ARAC-1');
+    const { id: zeroId } = await inventory.createMaterial({
+      code: 'ZERO-FILTER-A', name: 'Sıfır stok', unit: 'PIECE', isKit: false, active: true,
+    });
+    const { id: positiveId } = await inventory.createMaterial({
+      code: 'ZERO-FILTER-B', name: 'Pozitif stok', unit: 'PIECE', isKit: false, active: true,
+    });
+    await asAdmin(() => stock.stockIn({ warehouseId, materialId: zeroId, quantity: 1 }));
+    await asAdmin(() => stock.stockOut({ warehouseId, materialId: zeroId, quantity: 1, note: 'Filtre testi' }));
+    await asAdmin(() => stock.stockIn({ warehouseId, materialId: positiveId, quantity: 2 }));
+    const input = { warehouseId, search: 'zero-filter', limit: 1 };
+
+    await expect(stock.list(input)).resolves.toMatchObject({ total: 2, items: [{ materialId: zeroId, quantity: 0 }] });
+    await expect(stock.list({ ...input, hideZero: true })).resolves.toMatchObject({
+      total: 1, items: [{ materialId: positiveId, quantity: 2 }],
+    });
+  });
+
   it('20 eşzamanlı çıkışta yalnızca stok kadar başarılı olur', async () => {
     const vehicle = await warehouse('ARAC-1');
     const material = await inventory.createMaterial({ code: 'RACE', name: 'Eşzamanlı stok', unit: 'PIECE', isKit: false, active: true });

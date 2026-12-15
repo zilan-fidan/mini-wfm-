@@ -1,3 +1,5 @@
+import type { WorkOrderDetail } from '../types/work-order';
+import WorkOrderMaterials from './inventory/WorkOrderMaterials';
 import { Card, Tabs } from 'antd';
 import { useWorkOrderAttachments, useWorkOrderComments } from '../hooks/useWorkOrderInteractions';
 import WorkOrderAttachments from './WorkOrderAttachments';
@@ -7,7 +9,8 @@ function tabLabel(label: string, count: number | undefined) {
   return `${label} (${count ?? '–'})`;
 }
 
-export default function WorkOrderInteractionTabs({ workOrderId }: { workOrderId: number }) {
+export default function WorkOrderInteractionTabs({ order }: { order: WorkOrderDetail }) {
+  const workOrderId = order.id;
   const comments = useWorkOrderComments(workOrderId, 1);
   const attachments = useWorkOrderAttachments(workOrderId);
 
@@ -20,6 +23,7 @@ export default function WorkOrderInteractionTabs({ workOrderId }: { workOrderId:
             label: tabLabel('Yorumlar', comments.data?.total),
             children: <WorkOrderComments workOrderId={workOrderId} firstPage={comments} />,
           },
+          { key: 'materials', label: 'Malzemeler', children: <WorkOrderMaterials order={order} /> },
           {
             key: 'attachments',
             label: tabLabel('Ekler', attachments.data?.length),

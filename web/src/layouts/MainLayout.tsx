@@ -39,7 +39,15 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
       { key: '/map', label: 'Harita', icon: <EnvironmentOutlined /> },
       { key: '/shifts', label: 'Vardiyalar', icon: <CalendarOutlined /> },
       { key: '/leaves', label: 'İzinler', icon: <ScheduleOutlined /> },
-      { key: '/inventory', label: 'Envanter', icon: <AppstoreOutlined /> },
+    ],
+  },
+  {
+    label: 'Envanter',
+    icon: <AppstoreOutlined />,
+    items: [
+      { key: '/inventory/warehouses', label: 'Depolar', icon: <EnvironmentOutlined /> },
+      { key: '/inventory/materials', label: 'Malzemeler', icon: <AppstoreOutlined /> },
+      { key: '/inventory/movements', label: 'Stok hareketleri', icon: <FileTextOutlined /> },
     ],
   },
   {

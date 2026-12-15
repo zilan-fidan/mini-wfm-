@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, Flex, Select, theme } from 'antd';
 import { isAxiosError } from 'axios';
 import type { LatLngTuple } from 'leaflet';
-import { useMap } from 'react-leaflet';
-import { useSearchParams } from 'react-router';
+import { CircleMarker, Popup, useMap } from 'react-leaflet';
+import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
+import { listWarehouses, warehouseKey, warehouseTypes } from '../api/inventory.api';
 import { listTeamOptions } from '../api/teams.api';
 import { listZones, zonesQueryKey } from '../api/zones.api';
 import LiveStaffLayer from '../components/LiveStaffLayer';
@@ -94,6 +95,7 @@ function TrackVisibleArea({ onChange }: { onChange: (area: VisibleArea) => void 
 
 export default function MapPage() {
   const [area, setArea] = useState<VisibleArea>();
+  const [showWarehouses, setShowWarehouses] = useState(false);
   const [showZones, setShowZones] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -116,6 +118,7 @@ export default function MapPage() {
     queryFn: ({ signal }) => listTeamOptions(signal),
     staleTime: 5 * 60 * 1000,
   });
+  const warehouses = useQuery({ queryKey: warehouseKey, queryFn: listWarehouses, enabled: showWarehouses });
   const zones = useQuery({
     queryKey: zonesQueryKey,
     queryFn: ({ signal }) => listZones(signal),
@@ -131,6 +134,11 @@ export default function MapPage() {
     <section className="map-page" aria-label="İş emri haritası">
       <WorkOrderMap points={EMPTY_POINTS} initialViewport={ISTANBUL} size="full" tileUrl={TILE_URL} attribution={ATTRIBUTION}>
         <TrackVisibleArea onChange={setArea} />
+        {showWarehouses && warehouses.data?.map(({ id, name, code, type, location }) =>
+          type !== 'VEHICLE' && location && <CircleMarker key={id} center={[location.lat, location.lng]}
+            radius={8} pathOptions={{ color: '#5c2db3', fillColor: '#945de8', fillOpacity: 0.9 }}>
+            <Popup><Link to={`/inventory/warehouses/${id}`}>{code} · {name}</Link><br />{warehouseTypes[type]}</Popup>
+          </CircleMarker>)}
         {showZones && zones.data && <TeamZoneLayers zones={zones.data} teams={teams.data} />}
         <WorkOrderMarkerClusters key={JSON.stringify(filters)} orders={data?.items ?? EMPTY_ORDERS} />
         {showStaff && liveStaff.data && (
@@ -173,6 +181,9 @@ export default function MapPage() {
             <Checkbox checked={filters.overdue} onChange={(event) => updateFilters({ overdue: event.target.checked })}>
               Yalnızca gecikenler
             </Checkbox>
+            <Checkbox checked={showWarehouses} onChange={(event) => setShowWarehouses(event.target.checked)}>
+              Depolar
+            </Checkbox>
             <Checkbox checked={showZones} onChange={(event) => setShowZones(event.target.checked)}>
               Bölgeler
             </Checkbox>
@@ -187,6 +198,8 @@ export default function MapPage() {
               action={<Button size="small" onClick={() => void liveStaff.refetch()}>Tekrar dene</Button>}
             />
           )}
+          {showWarehouses && warehouses.isError && <Alert type="warning" message="Depolar yüklenemedi."
+            action={<Button size="small" onClick={() => void warehouses.refetch()}>Tekrar dene</Button>} />}
           {showZones && zones.isError && (
             <Alert
               type="warning"

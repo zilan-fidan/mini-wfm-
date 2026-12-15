@@ -33,7 +33,7 @@ export class StockController {
   }
 
   @MessagePattern('stock.list')
-  async list(@Payload() { warehouseId, ...filters }: { warehouseId: number; page?: number; limit?: number; search?: string }) {
+  async list(@Payload() { warehouseId, ...filters }: { warehouseId: number; page?: number; limit?: number; search?: string; hideZero?: boolean }) {
     if (!await this.stock.warehouseExists(warehouseId)) fail(404, 'Depo bulunamadı');
     return this.stock.list(warehouseId, filters);
   }
