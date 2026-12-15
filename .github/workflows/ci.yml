@@ -12,18 +12,40 @@ jobs:
   checks:
     name: ${{ matrix.app }} checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # graph-service testleri Neo4j ve PostGIS container'larını indirip açtığı için daha uzun sürer
+    timeout-minutes: ${{ matrix.timeout || 15 }}
 
     strategy:
       fail-fast: false
       matrix:
+        # lint/build/e2e: o uygulamada çalıştırılacak adımlar
+        # test: test komutu; postgres: entegrasyon testleri için servis imajı
         include:
           - app: web
+            lint: true
+            build: true
+            test: pnpm test
           - app: api
+            lint: true
+            build: true
+            test: pnpm test --runInBand
+            e2e: true
           - app: workforce-service
+            lint: true
+            build: true
+            test: pnpm test --runInBand
             postgres: postgis/postgis:16-3.7
           - app: notification-service
+            lint: true
+            build: true
+            test: pnpm test --runInBand
             postgres: postgres:16
+          - app: graph-service
+            build: true
+            test: pnpm test
+            timeout: 30
+          - app: tools/simulator
+            test: pnpm test
 
     defaults:
       run:
@@ -60,10 +82,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint
-        if: matrix.app == 'web'
+        if: matrix.lint
         run: pnpm lint
 
       - name: Build
+        if: matrix.build
         run: pnpm build
 
       - name: Run workforce migrations
@@ -79,5 +102,8 @@ jobs:
         run: pnpm migration:run
 
       - name: Test
-        if: matrix.app != 'web'
-        run: pnpm test --runInBand
+        run: ${{ matrix.test }}
+
+      - name: E2E test
+        if: matrix.e2e
+        run: pnpm test:e2e --runInBand
