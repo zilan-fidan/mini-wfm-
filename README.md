@@ -960,3 +960,37 @@ Sorgu kırpılır, art arda gelen boşluklar teke indirilir ve Türkçe kurallar
 4. `docker compose stop redis` ile Redis'i durdurun. `/api/health` yanıtında `redis: "down"` görünür. Sağlayıcı erişilebiliyorsa aynı adres her seferinde `source: "provider"` ile döner. `docker compose start redis` ile Redis'i yeniden açın.
 
 İstek aralığı tek API sürecinin belleğinde tutulur. Birden fazla API kopyasında uygulama genelindeki sınırı korumak için paylaşılan bir hız sınırlayıcı veya tek bir sağlayıcı kuyruğu gerekir.
+
+### Envanter grafı
+
+Yerel Neo4j Browser [localhost:7474](http://localhost:7474) adresinde açılır. Compose geliştirme hesabı `neo4j` ve varsayılan parolası `mini-wfm-graph`. Parolayı `NEO4J_PASSWORD` ile ayarlayabilirsin.
+
+```bash
+docker compose --profile app up -d --build --wait
+docker compose exec -T graph-service node dist/rebuild.js
+```
+
+Rebuild, graf verisini PostgreSQL’den baştan üretir ve önceki graf verisini değiştirir. Yerel çalışan workforce TCP adresini `WORKFORCE_SERVICE_HOST` ve `WORKFORCE_SERVICE_PORT` ile ayarladığında aynı komutu `cd graph-service && pnpm build && pnpm graph:rebuild` ile çalıştırabilirsin.
+
+Browser’da envanter düğümlerini ve ilişkilerini görmek için `MATCH (n) WHERE n:Warehouse OR n:Material OR n:Team OR n:WorkOrder OPTIONAL MATCH (n)-[r]->(m) RETURN n,r,m` çalıştır. `GraphRevision` ve `GraphProjection` düğümleri, eski olayları ayıklamak için tutulan projeksiyon kayıtlarıdır.
+
+Kesinti demosunda `docker compose stop graph-service` çalıştır, ardından Swagger’dan bir stok hareketi yap. `docker compose start graph-service` sonrasında bekleyen olay tüketilir. Graf testleri için Docker çalışırken `cd graph-service && pnpm build && pnpm test` kullan.
+
+Geçersiz olaylar özgün mesaj içeriğiyle `inventory-graph.dead-letter` kuyruğuna ayrılır. Neo4j’ye erişilemiyorsa geçerli olay ana kuyrukta tekrar denenir. Kuyruk durumunu şu komutla inceleyebilirsin.
+
+```bash
+docker compose exec -T rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers
+```
+
+Neo4j Browser’da Cypher alıştırması için aşağıdaki sorguları sırayla çalıştır. Son sorgu yalnızca alıştırma etiketine sahip iki düğümü siler.
+
+```cypher
+MERGE (:GraphBrowserExercise {code: 'WFM-DEMO-A'})
+MERGE (:GraphBrowserExercise {code: 'WFM-DEMO-B'});
+MATCH (n:GraphBrowserExercise) RETURN n;
+MATCH (n:GraphBrowserExercise)
+WHERE n.code IN ['WFM-DEMO-A', 'WFM-DEMO-B']
+DELETE n;
+```
+
+Mentor demosunda PostgreSQL’in koşullu stok düşümü, stok hareketi ve outbox kaydını tek transaction’da yazdığını göster. Neo4j kapalıyken aynı stok işlemi PostgreSQL’de tamamlanır. Neo4j açıldığında kuyruk grafı günceller ve rebuild aynı verileri PostgreSQL’den yeniden kurabilir.
