@@ -14,6 +14,8 @@ export type ApiEnv = {
   GRAPH_SERVICE_PORT: number;
   JWT_SECRET: string;
   JWT_EXPIRES_IN: string;
+  RPC_TIMEOUT_MS: number;
+  TRUST_PROXY?: string | number;
 };
 
 export const envValidationSchema = Joi.object<ApiEnv>({
@@ -48,6 +50,17 @@ export const envValidationSchema = Joi.object<ApiEnv>({
 
   GRAPH_SERVICE_HOST: Joi.string().hostname().default('localhost'),
   GRAPH_SERVICE_PORT: Joi.number().port().default(4003),
+
+  // workforce-service ve notification-service çağrılarının en uzun bekleme süresi
+  RPC_TIMEOUT_MS: Joi.number().integer().min(100).max(120000).default(10000),
+
+  // api bir ters vekil (nginx) arkasındaysa istemci IP'si X-Forwarded-For'dan okunur.
+  // Express "trust proxy" değeri: hop sayısı (ör. 1) veya adres listesi (ör. "loopback, uniquelocal").
+  // Boş bırakılırsa başlığa güvenilmez; giriş deneme sınırı bağlantının IP'sine göre sayılır.
+  TRUST_PROXY: Joi.alternatives().try(
+    Joi.number().integer().min(0).max(10),
+    Joi.string().trim().pattern(/^[a-z0-9.:/, ]+$/i),
+  ),
 
   // JWT imzalama anahtarı
   JWT_SECRET: Joi.string()

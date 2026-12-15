@@ -187,6 +187,8 @@ services:
       NOTIFICATION_SERVICE_PORT: 4002
       GRAPH_SERVICE_HOST: graph-service
       GRAPH_SERVICE_PORT: 4003
+      # web (nginx) Compose ağındaki özel IP'den gelir; istemci IP'si X-Forwarded-For'dan okunur
+      TRUST_PROXY: loopback, uniquelocal
     ports:
       - "3000:3000"   # Swagger: http://localhost:3000/docs
     depends_on:
