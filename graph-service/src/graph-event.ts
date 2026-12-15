@@ -43,7 +43,7 @@ export function parseEvent(input: unknown, expectedKind: GraphEvent['kind']): Gr
     materialSubstitutesChanged: pairOrList(Joi.object(pair), Joi.object({ toId: id })),
     stockChanged: Joi.object({ warehouseId: id, materialId: id, quantity: Joi.number().min(0).required(), version: id, deleted }),
     workOrderMaterialsChanged: Joi.object({
-      id, code: Joi.string(), status: Joi.string(), materials: Joi.array().items(Joi.object({ materialId: id, quantity: positive })), deleted,
+      id, code: Joi.string(), status: Joi.string(), teamId: Joi.number().integer().positive().allow(null), materials: Joi.array().items(Joi.object({ materialId: id, quantity: positive })), deleted,
     }),
   };
   Joi.attempt(event.data, schemas[event.kind]);

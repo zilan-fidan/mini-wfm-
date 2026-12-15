@@ -10,6 +10,8 @@ export type ApiEnv = {
   WORKFORCE_SERVICE_PORT: number;
   NOTIFICATION_SERVICE_HOST: string;
   NOTIFICATION_SERVICE_PORT: number;
+  GRAPH_SERVICE_HOST: string;
+  GRAPH_SERVICE_PORT: number;
   JWT_SECRET: string;
   JWT_EXPIRES_IN: string;
 };
@@ -43,6 +45,9 @@ export const envValidationSchema = Joi.object<ApiEnv>({
   NOTIFICATION_SERVICE_PORT: Joi.number()
     .port()
     .required(),
+
+  GRAPH_SERVICE_HOST: Joi.string().hostname().default('localhost'),
+  GRAPH_SERVICE_PORT: Joi.number().port().default(4003),
 
   // JWT imzalama anahtarı
   JWT_SECRET: Joi.string()

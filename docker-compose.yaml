@@ -185,6 +185,8 @@ services:
       WORKFORCE_SERVICE_PORT: 4001
       NOTIFICATION_SERVICE_HOST: notification-service
       NOTIFICATION_SERVICE_PORT: 4002
+      GRAPH_SERVICE_HOST: graph-service
+      GRAPH_SERVICE_PORT: 4003
     ports:
       - "3000:3000"   # Swagger: http://localhost:3000/docs
     depends_on:
