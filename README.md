@@ -93,9 +93,9 @@ docker compose --profile app up -d --build
 
 - Açılış sırası healthcheck'lerle sağlanır: PostgreSQL ve RabbitMQ `healthy` olmadan `workforce-service` başlamaz; `workforce-service` migration'larını bitirip TCP portunu açınca `notification-service`, ikisi hazır olunca `api` başlar.
 - Migration'lar servisler açılırken otomatik çalışır; ilk admin hesabı `workforce-service/.env` içindeki `INITIAL_ADMIN_*` değerleriyle oluşturulur.
-- Swagger: http://localhost:3000/docs
+- Web: http://localhost:8080 · Swagger: http://localhost:3000/docs
 - Container'lar birbirine servis adıyla ulaşır (`postgres:5432`, `rabbitmq:5672`, `workforce-service:4001`, `notification-service:4002`). `.env` dosyaları container'a çalışma zamanında verilir; `docker-compose.yaml` içindeki `environment` bölümü buradaki `localhost` adreslerini container adresleriyle ezer. `.env` imaja kopyalanmaz.
-- İmajlar multi-stage build ile üretilir: son imajda yalnız derlenmiş `dist/` ve üretim bağımlılıkları bulunur, uygulama root olmayan `node` kullanıcısıyla çalışır.
+- İmajlar multi-stage build ile üretilir: son imajda yalnız derlenmiş `dist/` ve üretim bağımlılıkları bulunur, uygulama root olmayan `node` kullanıcısıyla çalışır. Web imajı Vite çıktısını Nginx ile sunar ve `/api/` isteklerini Compose ağındaki API’ye iletir.
 
 ```bash
 docker compose --profile app ps          # durum ve health bilgisi
@@ -139,7 +139,8 @@ Her şeyin ayakta olduğunu kontrol etmek için:
 
 | Port | Uygulama | Protokol | Adres / not |
 |---|---|---|---|
-| `5173` | web | HTTP | `http://localhost:5173` |
+| `8080` | Docker web | HTTP | `http://localhost:8080` |
+| `5173` | Vite geliştirme sunucusu | HTTP | `http://localhost:5173` |
 | `3000` | api | HTTP | API: `http://localhost:3000/api` · Swagger: `http://localhost:3000/docs` |
 | `4001` | workforce-service | TCP | Tarayıcıdan açılmaz; sadece `api` bağlanır |
 | `4002` | notification-service | TCP | Bildirim okuma; sadece `api` bağlanır. HTTP portu yoktur |
