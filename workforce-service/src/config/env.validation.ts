@@ -1,10 +1,13 @@
 import * as Joi from 'joi';
 import { CronTime } from 'cron';
+import type { LoggerOptions } from 'typeorm';
+import { defaultDbLogging, parseDbLogging } from './db-logging';
 import { loadHolidayCalendar, type HolidayCalendar } from '../shifts/calc/holiday-calendar';
 
 // Doğrulanmış ayarların tipi: ConfigService<WorkforceEnv, true> ile tipli okunur
 export type WorkforceEnv = {
   NODE_ENV: 'development' | 'production' | 'test';
+  LISTEN_HOST: string;
   PORT: number;
   WORK_ORDER_ATTACHMENTS_DIR: string;
   REDIS_URL: string;
@@ -13,6 +16,8 @@ export type WorkforceEnv = {
   DB_USERNAME: string;
   DB_PASSWORD: string;
   DB_DATABASE: string;
+  DB_LOGGING: LoggerOptions;
+  DB_SLOW_QUERY_MS: number;
   RABBITMQ_URL: string;
   RABBITMQ_QUEUE: string;
   RABBITMQ_PUBLISH_TIMEOUT_MS: number;
@@ -47,6 +52,9 @@ export const envValidationSchema = Joi.object<WorkforceEnv>({
     .uri({ scheme: ['redis', 'rediss'] })
     .default('redis://127.0.0.1:6379'),
 
+  // TCP dinleme adresi. Varsayılan yalnızca bu bilgisayar; Docker'da container ağı için 0.0.0.0 verilir
+  LISTEN_HOST: Joi.string().hostname().default('127.0.0.1'),
+
   PORT: Joi.number().port().default(4001),
 
   WORK_ORDER_ATTACHMENTS_DIR: Joi.string().trim().default('./uploads/work-order-attachments'),
@@ -56,6 +64,22 @@ export const envValidationSchema = Joi.object<WorkforceEnv>({
   DB_USERNAME: Joi.string().required(),
   DB_PASSWORD: Joi.string().required(),
   DB_DATABASE: Joi.string().required(),
+
+  // SQL loglama düzeyi. Verilmezse NODE_ENV'e göre seçilir: development → "all",
+  // production/test → "error,warn,migration" (sorgu parametreleri kişisel veri içerebilir).
+  DB_LOGGING: Joi.string()
+    .allow('')
+    .custom((value: string, helpers) => {
+      try {
+        return parseDbLogging(value);
+      } catch (error) {
+        return helpers.message({ custom: `"DB_LOGGING" geçersiz: ${(error as Error).message}` });
+      }
+    })
+    .default((parent: { NODE_ENV: string }) => defaultDbLogging(parent.NODE_ENV)),
+
+  // Bu süreyi (ms) aşan sorgular, sorgu logları kapalı olsa da uyarı olarak loglanır. 0 = kapalı.
+  DB_SLOW_QUERY_MS: Joi.number().integer().min(0).max(600000).default(1000),
 
   // ör. amqp://wfm:wfm@localhost:5672 — RabbitMQ kapalı olsa da servis açılır (B23)
   RABBITMQ_URL: Joi.string()

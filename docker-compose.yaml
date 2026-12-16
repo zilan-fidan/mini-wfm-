@@ -102,6 +102,8 @@ services:
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-mini-wfm-graph}
       WORKFORCE_SERVICE_HOST: workforce-service
       WORKFORCE_SERVICE_PORT: 4001
+      # Container ağında api'nin erişebilmesi için tüm arayüzler dinlenir; port dışarı açılmaz
+      LISTEN_HOST: 0.0.0.0
       PORT: 4003
     depends_on:
       neo4j:
@@ -126,6 +128,8 @@ services:
     environment:
       <<: *db-env
       NODE_ENV: production
+      # Container ağında api'nin erişebilmesi için tüm arayüzler dinlenir; port dışarı açılmaz
+      LISTEN_HOST: 0.0.0.0
       PORT: 4001
       REDIS_URL: redis://redis:6379
       WORK_ORDER_ATTACHMENTS_DIR: /app/uploads/work-order-attachments
@@ -154,6 +158,8 @@ services:
     environment:
       <<: *db-env
       NODE_ENV: production
+      # Container ağında api'nin erişebilmesi için tüm arayüzler dinlenir; port dışarı açılmaz
+      LISTEN_HOST: 0.0.0.0
       PORT: 4002
     depends_on:
       postgres:

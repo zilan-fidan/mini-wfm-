@@ -10,6 +10,13 @@ const validEnv = {
 };
 
 describe('workforce-service validateEnv', () => {
+  it('varsayılan olarak yalnızca bu bilgisayarı dinler; geçerli adres veya makine adı kabul eder', () => {
+    expect(validateEnv(validEnv).LISTEN_HOST).toBe('127.0.0.1');
+    expect(validateEnv({ ...validEnv, LISTEN_HOST: '0.0.0.0' }).LISTEN_HOST).toBe('0.0.0.0');
+    expect(validateEnv({ ...validEnv, LISTEN_HOST: 'workforce-service' }).LISTEN_HOST).toBe('workforce-service');
+    expect(() => validateEnv({ ...validEnv, LISTEN_HOST: 'http://0.0.0.0' })).toThrow('"LISTEN_HOST"');
+  });
+
   it('geçerli ayarları kabul eder, portları sayıya çevirir ve varsayılanları doldurur', () => {
     const env = validateEnv(validEnv);
 
@@ -19,6 +26,15 @@ describe('workforce-service validateEnv', () => {
     expect(env.RABBITMQ_QUEUE).toBe('notification_events');
     expect(env.RABBITMQ_PUBLISH_TIMEOUT_MS).toBe(3000);
     expect(env.OVERDUE_CHECK_CRON).toBe('*/15 * * * *');
+  });
+
+  it('SQL loglamasını NODE_ENV\'e göre seçer, açık değeri ve yavaş sorgu sınırını uygular', () => {
+    expect(validateEnv(validEnv).DB_LOGGING).toBe('all');
+    expect(validateEnv({ ...validEnv, NODE_ENV: 'production' }).DB_LOGGING).toEqual(['error', 'warn', 'migration']);
+    expect(validateEnv({ ...validEnv, NODE_ENV: 'production', DB_LOGGING: 'all' }).DB_LOGGING).toBe('all');
+    expect(validateEnv(validEnv).DB_SLOW_QUERY_MS).toBe(1000);
+    expect(validateEnv({ ...validEnv, DB_SLOW_QUERY_MS: '0' }).DB_SLOW_QUERY_MS).toBe(0);
+    expect(() => validateEnv({ ...validEnv, DB_LOGGING: 'eror' })).toThrow('"DB_LOGGING" geçersiz');
   });
 
   it('varsayılan yılları korur ve yapılandırmadan yeni bir yıl ekler', () => {

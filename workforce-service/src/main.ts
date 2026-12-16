@@ -12,7 +12,7 @@ async function bootstrap() {
     inject: [ConfigService],
     useFactory: (config: ConfigService<WorkforceEnv, true>) => ({
       transport: Transport.TCP,
-      options: { host: '0.0.0.0', port: config.get('PORT', { infer: true }) },
+      options: { host: config.get('LISTEN_HOST', { infer: true }), port: config.get('PORT', { infer: true }) },
     }),
   });
 

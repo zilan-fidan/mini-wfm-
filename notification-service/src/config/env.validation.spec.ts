@@ -10,6 +10,13 @@ const validEnv = {
 };
 
 describe('notification-service validateEnv', () => {
+  it('varsayılan olarak yalnızca bu bilgisayarı dinler; geçerli adres veya makine adı kabul eder', () => {
+    expect(validateEnv(validEnv).LISTEN_HOST).toBe('127.0.0.1');
+    expect(validateEnv({ ...validEnv, LISTEN_HOST: '0.0.0.0' }).LISTEN_HOST).toBe('0.0.0.0');
+    expect(validateEnv({ ...validEnv, LISTEN_HOST: 'workforce-service' }).LISTEN_HOST).toBe('workforce-service');
+    expect(() => validateEnv({ ...validEnv, LISTEN_HOST: 'http://0.0.0.0' })).toThrow('"LISTEN_HOST"');
+  });
+
   it('geçerli ayarları kabul eder, sayıları çevirir ve varsayılanları doldurur', () => {
     const env = validateEnv(validEnv);
 
