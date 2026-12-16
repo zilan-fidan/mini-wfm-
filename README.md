@@ -1,6 +1,6 @@
 # Mini WFM
 
-Mini WFM, ekiplerin ve personellerin yönetildiği başlangıç seviyesinde bir Workforce Management projesidir. Tek bir Git reposunda dört uygulama bulunur:
+Mini WFM, ekiplerin ve personellerin yönetildiği başlangıç seviyesinde bir Workforce Management projesidir. Tek bir Git reposunda beş uygulama ve bir geliştirme aracı bulunur:
 
 | Uygulama | Teknoloji | Görevi |
 |---|---|---|
@@ -8,14 +8,16 @@ Mini WFM, ekiplerin ve personellerin yönetildiği başlangıç seviyesinde bir 
 | `api` | NestJS (HTTP) | Dış dünyaya açık REST API, doğrulama, Swagger |
 | `workforce-service` | NestJS (TCP microservice), TypeORM | İş kuralları ve veritabanı; iş emri olaylarını RabbitMQ'ya yayınlar |
 | `notification-service` | NestJS (RabbitMQ + TCP microservice), TypeORM | Olaylardan bildirim üretir ve bildirimleri listeler |
+| `graph-service` | NestJS (RabbitMQ + TCP microservice), Neo4j | Envanterin graf kopyasını tutar; BOM, etki ve malzeme kaynağı sorgularını yanıtlar |
+| `tools/simulator` | Node.js | Geliştirme aracı: saha personelinin konumunu api'ye gönderen simülatör |
 
-Docker içinde PostgreSQL, RabbitMQ ve Redis kullanılır.
+Docker içinde PostgreSQL (PostGIS), RabbitMQ, Redis ve Neo4j kullanılır.
 
 ## Mimari
 
 ```text
-Tarayıcı (5173)
-   │  /api/* istekleri Vite proxy ile 3000'e gider
+Tarayıcı (yerelde Vite: 5173 · Docker'da nginx: 8080)
+   │  /api/* istekleri Vite proxy'si veya nginx ile 3000'e gider
    ▼
   api (HTTP 3000) ── TCP (4001) ──►  workforce-service ──────────►  PostgreSQL (5433)
   doğrulama, Swagger │               iş kuralları, TypeORM   │         workforce şeması
@@ -27,11 +29,17 @@ Tarayıcı (5173)
                      │                       ▼               │
                      └── TCP (4002) ──► notification-service ┘
                          (bildirim okuma)
+
+  Envanter grafı:
+  PostgreSQL tetikleyicileri ──► inventory_graph_outbox ──► RabbitMQ (inventory-graph) ──► graph-service ──► Neo4j (7687)
+  api ── TCP (4003) ──► graph-service   (BOM, etki ve malzeme kaynağı sorguları)
 ```
 
 - **web** API'ye doğrudan değil `/api` önekiyle istek atar; Vite geliştirme sunucusu bu istekleri `http://localhost:3000` adresine iletir.
 - **api** işi kendisi yapmaz. Gelen isteği doğrular (`ValidationPipe`) ve `workforce-service`'e TCP mesajı olarak gönderir. Servisten gelen hata kodunu ve mesajını aynen HTTP cevabına çevirir.
 - **workforce-service** HTTP dinlemez; yalnızca TCP mesajlarını (`@MessagePattern`) işler. Açılışta veritabanı migration'larını otomatik çalıştırır.
+- **graph-service** envanter tablolarındaki değişiklikleri PostgreSQL tetikleyicilerinin yazdığı olaylardan alır ve Neo4j'deki kopyayı günceller. Kopya bozulursa PostgreSQL'den baştan kurulabilir (bkz. [Envanter grafı](#envanter-grafı)).
+- TCP servislerinde (4001, 4002, 4003) kimlik doğrulaması yoktur; yerelde yalnızca `127.0.0.1` dinlerler (bkz. [Güvenlik ve işletim notları](#güvenlik-ve-işletim-notları)).
 
 ## Gereksinimler
 
@@ -144,10 +152,13 @@ Her şeyin ayakta olduğunu kontrol etmek için:
 | `3000` | api | HTTP | API: `http://localhost:3000/api` · Swagger: `http://localhost:3000/docs` |
 | `4001` | workforce-service | TCP | Tarayıcıdan açılmaz; sadece `api` bağlanır |
 | `4002` | notification-service | TCP | Bildirim okuma; sadece `api` bağlanır. HTTP portu yoktur |
+| `4003` | graph-service | TCP | Graf sorguları; sadece `api` bağlanır |
 | `5672` | RabbitMQ | AMQP | workforce-service yayınlar, notification-service tüketir |
 | `15672` | RabbitMQ yönetim arayüzü | HTTP | `http://localhost:15672` · kullanıcı/parola `wfm` / `wfm` |
 | `5433` | PostgreSQL | TCP | Container içinde `5432`, bilgisayarda `5433` |
 | `6379` | Redis | TCP | Bilgisayardan `127.0.0.1:6379`, Compose ağında `redis:6379` |
+| `7474` | Neo4j Browser | HTTP | `http://localhost:7474` · kullanıcı `neo4j`, parola `NEO4J_PASSWORD` (varsayılan `mini-wfm-graph`) |
+| `7687` | Neo4j | Bolt | graph-service bağlanır; bilgisayardan `127.0.0.1:7687` |
 
 PostgreSQL bağlantı bilgileri (DBeaver vb. için):
 
@@ -176,6 +187,13 @@ Error: Config validation error:
 | `WORKFORCE_SERVICE_PORT` | **evet** | port numarası | — | workforce-service TCP portu |
 | `NOTIFICATION_SERVICE_HOST` | **evet** | host adı | — | notification-service adresi |
 | `NOTIFICATION_SERVICE_PORT` | **evet** | port numarası | — | notification-service TCP portu |
+| `JWT_SECRET` | **evet** | en az 32 karakter | — | JWT imzalama anahtarı. Üretmek için: `openssl rand -hex 32` |
+| `JWT_EXPIRES_IN` | hayır | `15m` / `30m` / `1h` / `2h` / `12h` / `1d` | `1h` | Token geçerlilik süresi |
+| `REDIS_URL` | hayır | `redis://` / `rediss://` adresi | `redis://127.0.0.1:6379` | Önbellek (dashboard özeti, adres araması) |
+| `GRAPH_SERVICE_HOST` | hayır | host adı | `localhost` | graph-service adresi |
+| `GRAPH_SERVICE_PORT` | hayır | port numarası | `4003` | graph-service TCP portu |
+| `RPC_TIMEOUT_MS` | hayır | 100–120000 | `10000` | workforce/notification çağrısının en uzun bekleme süresi; aşılırsa 503. Yalnızca beklemeyi keser, işlemi geri almaz |
+| `TRUST_PROXY` | hayır | hop sayısı veya adres listesi | — (güvenilmez) | api bir ters vekil arkasındaysa istemci IP'si `X-Forwarded-For`'dan okunur; login deneme sınırı bu IP'yi sayar. Compose `loopback, uniquelocal` verir |
 
 **workforce-service** (`workforce-service/.env`)
 
@@ -183,15 +201,21 @@ Error: Config validation error:
 |---|---|---|---|---|
 | `NODE_ENV` | hayır | `development` / `production` / `test` | `development` | Çalışma ortamı |
 | `PORT` | hayır | port numarası | `4001` | Dinlenen TCP portu; api'deki `WORKFORCE_SERVICE_PORT` ile aynı olmalı |
+| `LISTEN_HOST` | hayır | adres veya makine adı | `127.0.0.1` | TCP dinleme adresi. Compose `0.0.0.0` verir; yerelde ağa açmayın (kimlik doğrulaması yok) |
 | `DB_HOST` | **evet** | metin | — | PostgreSQL adresi |
 | `DB_PORT` | hayır | port numarası | `5432` | PostgreSQL portu (Docker ile `5433`) |
 | `DB_USERNAME` | **evet** | metin | — | |
 | `DB_PASSWORD` | **evet** | metin | — | |
 | `DB_DATABASE` | **evet** | metin | — | |
+| `DB_LOGGING` | hayır | `all` / `false` / virgülle düzeyler | development: `all`, diğer: `error,warn,migration,schema` | SQL loglama. Üretimde sorgu metni ve parametreleri (kişisel veri içerebilir) loglanmaz |
+| `DB_SLOW_QUERY_MS` | hayır | 0–600000 | `1000` | Bu süreyi aşan sorgular sorgu logları kapalıyken de yazılır; `0` = kapalı |
+| `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | ilk kurulumda **evet** | metin; parola en az 8 karakter | — | Yalnızca ilk admin hesabını oluşturan migration okur |
 | `RABBITMQ_URL` | **evet** | `amqp://` / `amqps://` adresi | — | ör. `amqp://wfm:wfm@localhost:5672` |
 | `RABBITMQ_QUEUE` | hayır | metin | `notification_events` | notification-service ile aynı olmalı |
 | `RABBITMQ_PUBLISH_TIMEOUT_MS` | hayır | 100–60000 | `3000` | Olay yayını bu süreyi aşarsa outbox üzerinden tekrar denenir |
 | `OVERDUE_CHECK_CRON` | hayır | cron ifadesi | `*/15 * * * *` | Geciken iş emri kontrolünün aralığı. Geliştirmede `* * * * *` (her dakika). Geçersiz ifadede servis açılmaz |
+| `REDIS_URL` | hayır | `redis://` / `rediss://` adresi | `redis://127.0.0.1:6379` | Dashboard özetinin yazıldığı Redis |
+| `WORK_ORDER_ATTACHMENTS_DIR` | hayır | klasör yolu | `./uploads/work-order-attachments` | İş emri dosya eklerinin saklandığı yazılabilir klasör (Compose'da volume) |
 
 **notification-service** (`notification-service/.env`)
 
@@ -204,28 +228,59 @@ Error: Config validation error:
 | `RABBITMQ_URL` | **evet** | `amqp://` / `amqps://` adresi | — | |
 | `RABBITMQ_QUEUE` | hayır | metin | `notification_events` | workforce-service ile aynı olmalı |
 | `RABBITMQ_PREFETCH` | hayır | 1–1000 | `10` | Ack'lenmemiş en fazla kaç mesaj aynı anda bu servise verilir |
+| `LISTEN_HOST` | hayır | adres veya makine adı | `127.0.0.1` | TCP dinleme adresi. Compose `0.0.0.0` verir |
+
+**graph-service** (ortam değişkenleri veya `graph-service/.env`; örnek dosyası yoktur, varsayılanlar yerel Compose ile uyumludur)
+
+| Değişken | Zorunlu | Tip | Varsayılan | Açıklama |
+|---|---|---|---|---|
+| `PORT` | hayır | port numarası | `4003` | TCP portu; api'deki `GRAPH_SERVICE_PORT` ile aynı olmalı |
+| `LISTEN_HOST` | hayır | adres veya makine adı | `127.0.0.1` | TCP dinleme adresi. Compose `0.0.0.0` verir |
+| `NEO4J_URI` | hayır | `bolt://` / `neo4j://` adresi | `bolt://127.0.0.1:7687` | |
+| `NEO4J_USER` | hayır | metin | `neo4j` | |
+| `NEO4J_PASSWORD` | hayır | en az 8 karakter | `mini-wfm-graph` | Compose'daki `NEO4J_PASSWORD` ile aynı olmalı |
+| `RABBITMQ_URL` | hayır | `amqp://` / `amqps://` adresi | `amqp://wfm:wfm@localhost:5672` | |
+| `GRAPH_RABBITMQ_QUEUE` | hayır | metin | `inventory-graph` | Graf olaylarının kuyruğu; geçersiz olaylar `<kuyruk>.dead-letter` kuyruğuna ayrılır |
+| `WORKFORCE_SERVICE_HOST`, `WORKFORCE_SERVICE_PORT` | hayır | host / port | `127.0.0.1` / `4001` | Yalnızca rebuild komutu kullanır (PostgreSQL'den dışa aktarım) |
 
 Yeni bir ayar eklerken üç yeri birlikte güncelleyin: şema (`env.validation.ts`), tip (`ApiEnv` / `WorkforceEnv` / `NotificationEnv`) ve `.env.example`.
 
 ## Testler
 
-GitHub Actions her pull request'te ve `main` dalına yapılan push'larda dört uygulamayı
-ayrı ayrı derler. Web lint kontrolü, API testleri ve PostgreSQL kullanan servis testleri
-de çalışır. Workforce testlerinden önce boş test veritabanına migration'lar uygulanır.
+GitHub Actions her pull request'te ve `main` dalına yapılan push'larda
+(`.github/workflows/ci.yml`) her uygulamayı ayrı bir işte çalıştırır. Bir işin
+kırılması diğerlerini durdurmaz.
 
-| Uygulama | Komut | Ne test ediliyor |
+| Uygulama | CI adımları | Ne test ediliyor |
 |---|---|---|
-| `workforce-service` | `pnpm test` | Ekip ve personel iş kuralları (404/409 durumları, ekip–personel ilişkisi, cevap biçimi) |
-| `api` | `pnpm test` | DTO doğrulamaları (geçersiz veride 400) ve controller'ın servise doğru mesajı göndermesi |
-| `web` | `pnpm lint` ve `pnpm build` | Kod kuralları ve TypeScript tip kontrolü |
+| `web` | lint, build, `pnpm test` | Kod kuralları, TypeScript tip kontrolü, yardımcı fonksiyonlar |
+| `api` | lint, build, `pnpm test`, `pnpm test:e2e` | DTO doğrulamaları, guard'lar, controller'ın servise doğru mesajı göndermesi; e2e'de gerçek HTTP katmanı (login deneme sınırı, RPC süre sınırı dahil) |
+| `workforce-service` | lint, build, migration, `pnpm test` | İş kuralları; `*.integration.spec.ts` dosyaları gerçek PostGIS veritabanında çalışır |
+| `notification-service` | lint, build, `pnpm test` | Olay tüketimi, tekrar gelen olay, okundu işaretleme; entegrasyon testleri PostgreSQL ister |
+| `graph-service` | build, `pnpm test` | Testcontainers ile gerçek PostGIS + RabbitMQ + Neo4j açar; outbox → kuyruk → graf akışını ve tetikleyici indekslerini doğrular |
+| `tools/simulator` | `pnpm test` | Konum hareketi hesabı ve simülasyon akışı (vitest) |
+
+Yerelde aynı kontrolleri çalıştırmak için:
 
 ```bash
-cd workforce-service && pnpm test && cd ..
-cd api && pnpm test && cd ..
-cd web && pnpm lint && pnpm build && cd ..
+docker compose up -d postgres        # entegrasyon testleri 127.0.0.1:5433'teki veritabanını kullanır
+cd workforce-service && pnpm migration:run && pnpm lint && pnpm test && cd ..
+cd notification-service && pnpm lint && pnpm test && cd ..
+cd api && pnpm lint && pnpm test && pnpm test:e2e && cd ..
+cd web && pnpm lint && pnpm build && pnpm test && cd ..
+cd graph-service && pnpm build && pnpm test && cd ..   # Docker açık olmalı
+cd tools/simulator && pnpm test && cd ..
 ```
 
-Birim testleri veritabanına bağlanmaz; servisler sahte nesnelerle değiştirilir. Bu yüzden testleri çalıştırmak için Docker'ın açık olması gerekmez.
+Notlar:
+
+- **Birim testleri** veritabanına bağlanmaz; servisler sahte nesnelerle değiştirilir.
+- **Entegrasyon testleri** (`*.integration.spec.ts`) varsayılan olarak
+  `postgres://postgres:postgres@127.0.0.1:5433/mini_wfm` adresine bağlanır. Başka bir
+  veritabanı için `WORK_ORDERS_TEST_DATABASE_URL`, `SHIFTS_TEST_DATABASE_URL` gibi
+  `*_TEST_DATABASE_URL` değişkenlerini verin. Testler kendi kayıtlarını oluşturup temizler.
+- **graph-service testleri** Docker'ı kullanarak geçici konteynerler açar; ilk
+  çalıştırmada imajların indirilmesi birkaç dakika sürebilir.
 
 ## Özellikler
 
@@ -375,6 +430,39 @@ mini-wfm/
         ├── notifications/     # olay tüketicisi (manuel ack), TCP okuma, bildirim kaydı
         └── migrations/        # notification şeması
 ```
+
+## Güvenlik ve işletim notları
+
+Uygulamaya dağılmış koruma ve işletim ayarlarının özeti. Değişkenlerin ayrıntısı
+[Ayarlar](#ayarlar) tablolarındadır.
+
+- **Login deneme sınırı.** `POST /api/auth/login` aynı IP'den dakikada 10 denemeye izin
+  verir; fazlası `429` döner. api bir ters vekilin arkasındaysa `TRUST_PROXY` verilmezse
+  tüm istekler vekilin IP'sinden geliyor görünür ve sınır herkesi birlikte sayar. Sayaç
+  bellekte tutulur: api'nin birden fazla kopyası çalışırsa her kopya ayrı sayar.
+- **Servis çağrılarında süre sınırı.** api, workforce ve notification servislerinin
+  cevabını en fazla `RPC_TIMEOUT_MS` (varsayılan 10 sn) bekler, sonra `503` döner. Bu
+  yalnızca beklemeyi keser; servis işlemi bitirmiş olabilir. Bu yüzden zaman aşımına
+  uğrayan yazma isteğini tekrar göndermeden önce sonucu kontrol edin.
+- **Güvenlik başlıkları.** api, helmet ile `X-Content-Type-Options`, `X-Frame-Options`,
+  CSP gibi başlıkları ekler. HSTS ve `upgrade-insecure-requests` kapalıdır, çünkü TLS
+  bu uygulamada değil, önündeki vekilde sonlanır; HTTPS'e geçildiğinde HSTS orada
+  açılmalıdır.
+- **TCP servisleri ağa açık değildir.** workforce (4001), notification (4002) ve
+  graph (4003) servislerinde kimlik doğrulaması yoktur. Varsayılan `LISTEN_HOST`
+  `127.0.0.1` olduğundan yerelde yalnızca aynı makineden erişilir. Docker Compose
+  `0.0.0.0` verir, ama 4001–4003 portları bilgisayara yayımlanmaz; bu servislere
+  yalnızca Compose ağındaki api ve diğer servisler ulaşır.
+- **SQL loglama.** workforce-service `NODE_ENV=development` dışında sorgu metinlerini
+  loglamaz; yalnızca hata, uyarı, migration ve şema mesajları ile `DB_SLOW_QUERY_MS`'i
+  aşan yavaş sorgular yazılır. Sorgu parametreleri kişisel veri içerebilir; üretimde
+  `DB_LOGGING=all` yalnızca kısa süreli hata ayıklamada kullanılmalıdır.
+- **Web önbelleği ve sayfa parçaları.** Her sayfa ayrı bir JS parçası olarak, ilk
+  açıldığında yüklenir; harita kütüphanesi yalnızca harita sayfalarında iner. nginx,
+  adı içerik özeti taşıyan `/assets/*` dosyalarını bir yıl (`immutable`), `index.html`'i
+  ise `no-cache` ile sunar. Böylece yeni sürüm yayımlandığında tarayıcı yeni
+  `index.html`'i hemen alır. Açık kalmış eski bir sekme artık bulunmayan bir parçayı
+  isterse sayfa bir kez kendiliğinden yenilenir (`web/src/main.tsx`).
 
 ## Sık karşılaşılan hatalar
 

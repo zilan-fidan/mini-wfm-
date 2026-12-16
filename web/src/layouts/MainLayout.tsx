@@ -18,12 +18,13 @@ import {
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { Avatar, Button, Flex, Layout, Menu, Segmented, Typography } from 'antd';
-import { useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { useDashboardSummary } from '../hooks/useDashboardSummary';
 import sidebarBrandImage from '../assets/mini-wfm-sidebar.png';
 import { ROLE_LABELS, useAuth } from '../auth/AuthContext';
 import NotificationBell from '../components/NotificationBell';
+import PageLoading from '../components/PageLoading';
 import './MainLayout.css';
 
 const { Header, Sider, Content } = Layout;
@@ -218,7 +219,10 @@ export default function MainLayout({ darkMode, onDarkModeChange }: MainLayoutPro
 
         <Content className="app-content" data-sidebar-menu-open={!isMap && Boolean(openGroup)}>
           <div className="app-content__inner">
-            <Outlet />
+            {/* Sayfa kodu inerken yalnızca içerik alanı bekler; menü ve üst bar yerinde kalır */}
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
           </div>
         </Content>
       </Layout>

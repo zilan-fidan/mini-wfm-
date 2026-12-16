@@ -11,6 +11,23 @@ import './index.css';
 
 dayjs.locale('tr');
 
+// Yeni sürüm yayınlandıktan sonra açık kalan sekme, artık sunucuda olmayan eski bir sayfa parçasını
+// isteyebilir (404). Vite bu durumda "vite:preloadError" yayınlar; sayfayı bir kez yenilemek yeni
+// index.html'i ve güncel parça adlarını getirir. Dağıtım gerçekten bozuksa sonsuz yenilemeye
+// girmemek için kısa süre içinde ikinci kez yenilenmez; hata normal şekilde görünür.
+const CHUNK_RELOAD_KEY = 'mini-wfm:chunk-reload-at';
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0);
+    if (Date.now() - last < 10_000) return;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch {
+    return; // Depolama kapalıysa döngüyü önleyemeyiz; yenilemeden hatayı göster
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
