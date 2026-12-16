@@ -163,7 +163,9 @@ export class WorkOrdersService {
       .andWhere(
         'ST_Intersects(wo.location::geometry, ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326))',
         { minLng, minLat, maxLng, maxLat },
-      );
+      )
+      // İptal edilmiş iş emirleri haritada gösterilmez
+      .andWhere('wo.status <> :cancelled', { cancelled: WorkOrderStatus.CANCELLED });
     this.applyFilters(qb, filters);
 
     const rows = await qb.orderBy('wo.id', 'ASC').limit(limit + 1).getRawMany<WorkOrderMapRow & { teamName: string | null }>();

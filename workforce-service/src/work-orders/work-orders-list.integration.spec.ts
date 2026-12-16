@@ -269,6 +269,20 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
       });
     });
 
+    it('iptal edilmiş iş emirlerini durum filtresinde istense bile döndürmez', async () => {
+      const location = { lat: 40.98, lng: 29.02 };
+      await db.getRepository(WorkOrder).insert([
+        spatialFixture('GEO-active', { location }),
+        spatialFixture('GEO-cancelled', { location, status: WorkOrderStatus.CANCELLED }),
+      ]);
+
+      const all = await service.findMapWorkOrders(kadikoy);
+      expect(all.items.map(({ code }) => code)).toEqual(['GEO-active']);
+
+      const cancelledOnly = await service.findMapWorkOrders({ ...kadikoy, status: [WorkOrderStatus.CANCELLED] });
+      expect(cancelledOnly.items).toEqual([]);
+    });
+
     it('tam 2.000 kayıtta truncated false, 2.001 kayıtta true olur', async () => {
       const location = { lat: 40.98, lng: 29.02 };
       const repository = db.getRepository(WorkOrder);

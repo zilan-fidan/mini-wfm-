@@ -21,20 +21,21 @@
   box-shadow: 0 1px 5px #172b4d66;
 }
 
-.work-order-pin--low {
-  background: #64748b;
-}
-
-.work-order-pin--medium {
+/* Harita noktaları duruma göre renklenir; aynı durumdaki işler aynı renktedir. */
+.work-order-pin--open {
   background: #2563eb;
 }
 
-.work-order-pin--high {
+.work-order-pin--assigned {
+  background: #7c3aed;
+}
+
+.work-order-pin--in_progress {
   background: #d97706;
 }
 
-.work-order-pin--urgent {
-  background: #be185d;
+.work-order-pin--completed {
+  background: #16a34a;
 }
 
 .work-order-pin--overdue {
