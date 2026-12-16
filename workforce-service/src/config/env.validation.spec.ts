@@ -30,7 +30,7 @@ describe('workforce-service validateEnv', () => {
 
   it('SQL loglamasını NODE_ENV\'e göre seçer, açık değeri ve yavaş sorgu sınırını uygular', () => {
     expect(validateEnv(validEnv).DB_LOGGING).toBe('all');
-    expect(validateEnv({ ...validEnv, NODE_ENV: 'production' }).DB_LOGGING).toEqual(['error', 'warn', 'migration']);
+    expect(validateEnv({ ...validEnv, NODE_ENV: 'production' }).DB_LOGGING).toEqual(['error', 'warn', 'migration', 'schema']);
     expect(validateEnv({ ...validEnv, NODE_ENV: 'production', DB_LOGGING: 'all' }).DB_LOGGING).toBe('all');
     expect(validateEnv(validEnv).DB_SLOW_QUERY_MS).toBe(1000);
     expect(validateEnv({ ...validEnv, DB_SLOW_QUERY_MS: '0' }).DB_SLOW_QUERY_MS).toBe(0);

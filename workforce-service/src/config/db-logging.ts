@@ -5,8 +5,10 @@ type LogLevel = (typeof LOG_LEVELS)[number];
 
 // Geliştirmede her sorgu görünür. Üretim ve testte sorgu metinleri ve parametreleri (kişisel veri
 // içerebilir) loglanmaz; yalnızca hata, uyarı ve migration kayıtları yazılır.
+// TypeORM'da "migration" düzeyi yalnızca başarısız migration'ı yazar; "X executed successfully" ve
+// "No migrations are pending" gibi durum mesajları "schema" düzeyindedir (SQL içermez).
 export function defaultDbLogging(nodeEnv: string): LoggerOptions {
-  return nodeEnv === 'development' ? 'all' : ['error', 'warn', 'migration'];
+  return nodeEnv === 'development' ? 'all' : ['error', 'warn', 'migration', 'schema'];
 }
 
 // DB_LOGGING değerini TypeORM biçimine çevirir: "all", "true", "false" veya virgülle ayrılmış düzeyler

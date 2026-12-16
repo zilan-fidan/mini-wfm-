@@ -66,7 +66,7 @@ export const envValidationSchema = Joi.object<WorkforceEnv>({
   DB_DATABASE: Joi.string().required(),
 
   // SQL loglama düzeyi. Verilmezse NODE_ENV'e göre seçilir: development → "all",
-  // production/test → "error,warn,migration" (sorgu parametreleri kişisel veri içerebilir).
+  // production/test → "error,warn,migration,schema" (sorgu parametreleri kişisel veri içerebilir).
   DB_LOGGING: Joi.string()
     .allow('')
     .custom((value: string, helpers) => {
