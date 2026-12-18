@@ -1,86 +1,11 @@
-/* Başlık satırı açık gri-mavi zeminli ve yuvarlak köşeli, sütunlar ince dikey çizgiyle ayrılır */
-.notification-table .ant-table-thead > tr > th {
-  background: #e3ebee;
-  color: #1f2a37;
-  font-weight: 600;
-  font-size: 13px;
-  border-bottom: none;
-}
-
-.notification-table .ant-table-thead > tr > th:first-child {
-  border-start-start-radius: 14px;
-  border-end-start-radius: 14px;
-}
-
-.notification-table .ant-table-thead > tr > th:last-child {
-  border-start-end-radius: 14px;
-  border-end-end-radius: 14px;
-}
-
-/* antd'nin kısa başlık ayırıcısı yerine satır boyu çizgi */
-.notification-table .ant-table-thead > tr > th::before {
-  display: none;
-}
-
-.notification-table .ant-table-thead > tr > th:not(:last-child),
-.notification-table .ant-table-tbody > tr > td:not(:last-child) {
-  border-inline-end: 1px solid #d5dde1;
-}
-
-.notification-table .ant-table-tbody > tr > td {
-  border-bottom: none;
-  color: #1f2a37;
-}
-
-.notification-table .notification-table__row--alt > td {
-  background: #f3f5f7;
-}
-
-.notification-id {
-  color: #1f2a37;
-  text-decoration: underline;
-}
-
-.notification-id:hover {
-  color: var(--lilac-accent);
-}
-
 .notification-type--work_order_assigned {
   color: var(--lilac-accent);
 }
 
 .notification-type--work_order_overdue {
-  color: #e8822a;
+  color: #e05252;
 }
 
 .notification-type--work_order_commented {
-  color: #3a78b8;
+  color: var(--lilac-login);
 }
-
-.notification-priority {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.notification-priority__bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 16px;
-}
-
-.notification-priority__bars > span {
-  width: 5px;
-  background: #c9d0d6;
-}
-
-.notification-priority__bars > span:nth-child(1) { height: 25%; }
-.notification-priority__bars > span:nth-child(2) { height: 50%; }
-.notification-priority__bars > span:nth-child(3) { height: 75%; }
-.notification-priority__bars > span:nth-child(4) { height: 100%; }
-
-.notification-priority__bars > .is-level-1 { background: #f2c94c; }
-.notification-priority__bars > .is-level-2 { background: #f0a73a; }
-.notification-priority__bars > .is-level-3 { background: #e8822a; }
-.notification-priority__bars > .is-level-4 { background: #d9452b; }

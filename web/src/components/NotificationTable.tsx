@@ -5,8 +5,8 @@ import dayjs from 'dayjs';
 import { Link } from 'react-router';
 import { listNotifications } from '../api/notifications.api';
 import type { NotificationType, WorkforceNotification } from '../types/notification';
-import type { WorkOrderPriority } from '../types/work-order';
-import { PRIORITY_LABELS, STATUS_LABELS } from '../utils/work-order';
+import { PrioritySignal, StatusIndicator } from './WorkOrderTags';
+import './DataGrid.css';
 import './NotificationTable.css';
 
 const TYPE_LABELS: Record<NotificationType, string> = {
@@ -15,24 +15,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   WORK_ORDER_COMMENTED: 'Yorum',
 };
 
-// Sinyal çubuğu: öncelik arttıkça dolu çubuk sayısı artar
-const PRIORITY_LEVEL: Record<WorkOrderPriority, number> = { LOW: 1, MEDIUM: 2, HIGH: 3, URGENT: 4 };
-
 const EMPTY = <Typography.Text type="secondary">—</Typography.Text>;
-
-function PriorityBars({ priority }: { priority: WorkOrderPriority }) {
-  const level = PRIORITY_LEVEL[priority];
-  return (
-    <span className="notification-priority">
-      <span className="notification-priority__bars" aria-hidden="true">
-        {[1, 2, 3, 4].map((bar) => (
-          <span key={bar} className={bar <= level ? `is-on is-level-${level}` : undefined} />
-        ))}
-      </span>
-      {PRIORITY_LABELS[priority]}
-    </span>
-  );
-}
 
 const columns: ColumnsType<WorkforceNotification> = [
   {
@@ -48,14 +31,14 @@ const columns: ColumnsType<WorkforceNotification> = [
     dataIndex: 'id',
     width: 130,
     render: (id: number, { workOrder }) => workOrder
-      ? <Link className="notification-id" to={`/work-orders/${workOrder.id}`}>{id}</Link>
+      ? <Link className="data-grid__link" to={`/work-orders/${workOrder.id}`}>{id}</Link>
       : id,
   },
   {
     title: 'Durum',
     key: 'status',
     width: 150,
-    render: (_, { workOrder }) => workOrder ? STATUS_LABELS[workOrder.status] : EMPTY,
+    render: (_, { workOrder }) => workOrder ? <StatusIndicator status={workOrder.status} /> : EMPTY,
   },
   {
     title: 'İş Emri',
@@ -72,7 +55,7 @@ const columns: ColumnsType<WorkforceNotification> = [
     title: 'Öncelik',
     key: 'priority',
     width: 140,
-    render: (_, { workOrder }) => workOrder ? <PriorityBars priority={workOrder.priority} /> : EMPTY,
+    render: (_, { workOrder }) => workOrder ? <PrioritySignal priority={workOrder.priority} /> : EMPTY,
   },
   {
     title: 'Oluşturulma Tarihi',
@@ -107,7 +90,7 @@ export default function NotificationTable({ workforceUserId }: { workforceUserId
 
   return (
     <Table
-      className="notification-table"
+      className="data-grid"
       rowKey="id"
       size="middle"
       loading={isFetching}
@@ -115,7 +98,7 @@ export default function NotificationTable({ workforceUserId }: { workforceUserId
       dataSource={data}
       scroll={{ x: 1100 }}
       pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
-      rowClassName={(_, index) => (index % 2 ? 'notification-table__row--alt' : '')}
+      rowClassName={(_, index) => (index % 2 ? 'data-grid__row--alt' : '')}
       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Bildirim yok" /> }}
     />
   );

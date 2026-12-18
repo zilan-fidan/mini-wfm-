@@ -1,6 +1,6 @@
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, Card, Checkbox, Flex, Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Checkbox, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType, SorterResult } from 'antd/es/table/interface';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
@@ -11,9 +11,10 @@ import PageHeader from '../components/PageHeader';
 import TeamSelect from '../components/TeamSelect';
 import TeamFieldOverview from '../components/TeamFieldOverview';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
-import { OverdueBadge, PriorityBadge, StatusBadge } from '../components/WorkOrderTags';
+import { OverdueBadge, PrioritySignal, StatusIndicator } from '../components/WorkOrderTags';
+import '../components/DataGrid.css';
 import type { ListWorkOrdersParams, WorkOrder, WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
-import { formatDateTime, ISTANBUL_TIME_ZONE } from '../utils/date';
+import { ISTANBUL_TIME_ZONE } from '../utils/date';
 import { ACTIVE_WORK_ORDER_STATUSES, PRIORITY_OPTIONS, STATUS_OPTIONS } from '../utils/work-order';
 
 type SortBy = NonNullable<ListWorkOrdersParams['sortBy']>;
@@ -84,7 +85,7 @@ export default function WorkOrdersPage() {
   };
   const params: ListWorkOrdersParams = { ...filters, ...sort, page, limit: pageSize };
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, refetch } = useQuery({
     queryKey: ['work-orders', params],
     queryFn: () => listWorkOrders(params),
     placeholderData: keepPreviousData,
@@ -101,13 +102,16 @@ export default function WorkOrdersPage() {
   const sortOrderOf = (key: SortBy) =>
     sort.sortBy === key ? (sort.sortOrder === 'asc' ? 'ascend' : 'descend') : null;
 
+  const dateTime = (value: string) => dayjs(value).format('DD-MM-YYYY HH:mm:ss');
+  const empty = <Typography.Text type="secondary">—</Typography.Text>;
+
   const columns: ColumnsType<WorkOrder> = [
     {
-      title: 'Kod',
+      title: 'İş Emri ID',
       dataIndex: 'code',
       width: 140,
       render: (code: string, r) => (
-        <Link to={`/work-orders/${r.id}`} style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+        <Link className="data-grid__link" to={`/work-orders/${r.id}`} style={{ fontVariantNumeric: 'tabular-nums' }}>
           {code}
         </Link>
       ),
@@ -115,55 +119,64 @@ export default function WorkOrdersPage() {
     {
       title: 'Başlık',
       dataIndex: 'title',
-      ellipsis: true,
+      width: 260,
+      ellipsis: { showTitle: false },
       render: (title: string, r) => (
-        <Flex vertical>
-          <Typography.Text strong ellipsis>
-            {title}
-          </Typography.Text>
-          {r.description && (
-            <Typography.Text type="secondary" ellipsis style={{ fontSize: 12 }}>
-              {r.description}
-            </Typography.Text>
-          )}
-        </Flex>
+        <Typography.Text ellipsis={{ tooltip: r.description ? `${title} — ${r.description}` : title }}>
+          {title}
+        </Typography.Text>
       ),
     },
-    { title: 'Durum', dataIndex: 'status', width: 130, render: (s: WorkOrderStatus) => <StatusBadge status={s} /> },
+    {
+      title: 'Durum',
+      dataIndex: 'status',
+      width: 160,
+      render: (s: WorkOrderStatus) => <StatusIndicator status={s} />,
+    },
     {
       title: 'Öncelik',
       dataIndex: 'priority',
-      width: 110,
+      width: 130,
       sorter: true,
       sortOrder: sortOrderOf('priority'),
-      render: (p: WorkOrderPriority) => <PriorityBadge priority={p} />,
+      render: (p: WorkOrderPriority) => <PrioritySignal priority={p} />,
     },
     {
       title: 'Ekip',
       key: 'team',
-      width: 180,
-      render: (_, r) => (r.team ? <Link to={`/teams/${r.team.id}`}>{r.team.name}</Link> : <Typography.Text type="secondary">Atanmadı</Typography.Text>),
+      width: 170,
+      ellipsis: true,
+      render: (_, r) => (r.team ? <Link to={`/teams/${r.team.id}`}>{r.team.name}</Link> : empty),
     },
     {
-      title: 'Son tarih',
-      dataIndex: 'dueAt',
-      width: 190,
-      sorter: true,
-      sortOrder: sortOrderOf('dueAt'),
-      render: (dueAt: string, r) => (
-        <Space size={4} wrap>
-          <span>{formatDateTime(dueAt)}</span>
-          {r.isOverdue && <OverdueBadge />}
-        </Space>
-      ),
+      title: 'Adres',
+      dataIndex: 'address',
+      width: 220,
+      ellipsis: { showTitle: false },
+      render: (address: string | null) => address
+        ? <Typography.Text ellipsis={{ tooltip: address }}>{address}</Typography.Text>
+        : empty,
     },
     {
       title: 'Oluşturulma',
       dataIndex: 'createdAt',
-      width: 145,
+      width: 170,
       sorter: true,
       sortOrder: sortOrderOf('createdAt'),
-      render: (v: string) => dayjs(v).format('DD.MM.YYYY'),
+      render: dateTime,
+    },
+    {
+      title: 'Son Tarih',
+      dataIndex: 'dueAt',
+      width: 230,
+      sorter: true,
+      sortOrder: sortOrderOf('dueAt'),
+      render: (dueAt: string, r) => (
+        <Space size={6}>
+          <span>{dateTime(dueAt)}</span>
+          {r.isOverdue && <OverdueBadge />}
+        </Space>
+      ),
     },
   ];
 
@@ -202,9 +215,17 @@ export default function WorkOrdersPage() {
               placeholder="Tüm ekipler"
               style={{ width: 170 }}
             />
+            <Button
+              shape="circle"
+              icon={<ReloadOutlined />}
+              aria-label="Listeyi yenile"
+              title="Listeyi yenile"
+              loading={isFetching}
+              onClick={() => void refetch()}
+            />
             {canPlan && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrder(true)}>
-                Yeni İş Emri
+              <Button type="primary" icon={<PlusOutlined />} iconPosition="end" onClick={() => setNewOrder(true)}>
+                İş Emri Oluştur
               </Button>
             )}
           </Space>
@@ -251,13 +272,18 @@ export default function WorkOrdersPage() {
         }
       >
         <Table<WorkOrder>
+          className="data-grid"
           rowKey="id"
-          scroll={{ x: 1000 }}
+          size="middle"
+          scroll={{ x: 1480 }}
+          // Sıralama hiç kaldırılmaz: kaldırınca varsayılan "oluşturulma azalan"a dönülüyordu ve
+          // varsayılan sütunda (Oluşturulma) tıklamak hiçbir şeyi değiştirmiyordu. Tıklama artan ↔ azalan gider.
+          sortDirections={['ascend', 'descend', 'ascend']}
           columns={columns}
           dataSource={data?.data}
           loading={isFetching}
           locale={{ emptyText: 'Kayıt bulunamadı' }}
-          rowClassName={(r) => (r.isOverdue ? 'row-overdue' : '')}
+          rowClassName={(_, index) => (index % 2 ? 'data-grid__row--alt' : '')}
           onChange={(_, __, sorter) => {
             const s = sorter as SorterResult<WorkOrder>;
             const field = s.column ? ((s.column as { dataIndex?: string }).dataIndex as SortBy) : 'createdAt';

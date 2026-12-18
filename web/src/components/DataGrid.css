@@ -1,0 +1,103 @@
+/* Ortak liste tablosu görünümü (iş emirleri, bildirimler); renkler theme.ts'teki lila paletinden:
+   açık lila yuvarlak başlık, sütun ayırıcı çizgiler, sırayla çok açık lila satırlar, sıkı satır yüksekliği */
+.data-grid .ant-table-thead > tr > th {
+  background: #ecebfa;
+  color: #1a2036;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  border-bottom: none;
+}
+
+.data-grid .ant-table-thead > tr > th:first-child {
+  border-start-start-radius: 14px;
+  border-end-start-radius: 14px;
+}
+
+.data-grid .ant-table-thead > tr > th:last-child {
+  border-start-end-radius: 14px;
+  border-end-end-radius: 14px;
+}
+
+/* antd'nin kısa başlık ayırıcısı yerine satır boyu çizgi */
+.data-grid .ant-table-thead > tr > th::before {
+  display: none;
+}
+
+.data-grid .ant-table-thead > tr > th:not(:last-child),
+.data-grid .ant-table-tbody > tr > td:not(:last-child) {
+  border-inline-end: 1px solid #dddaf5;
+}
+
+.data-grid .ant-table-tbody > tr > td {
+  border-bottom: none;
+  color: #1a2036;
+  font-size: 13px;
+}
+
+.data-grid .data-grid__row--alt > td {
+  background: #f8f7fe;
+}
+
+.data-grid .data-grid__link {
+  color: #1c2541;
+  text-decoration: underline;
+}
+
+.data-grid .data-grid__link:hover {
+  color: var(--lilac-accent);
+}
+
+/* Durum: renkli daire içinde ikon + metin */
+.status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.status-indicator__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+}
+
+.status-indicator--open .status-indicator__icon { background: var(--lilac-login-soft); }
+.status-indicator--assigned .status-indicator__icon { background: var(--lilac-login); }
+.status-indicator--in_progress .status-indicator__icon { background: var(--lilac-accent); }
+.status-indicator--completed .status-indicator__icon { background: #1c2541; }
+.status-indicator--cancelled .status-indicator__icon { background: #b8bccb; }
+
+/* Öncelik: dolu çubuk sayısı öncelikle artan sinyal göstergesi */
+.priority-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.priority-signal__bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+}
+
+.priority-signal__bars > span {
+  width: 5px;
+  background: #e1e4ed;
+}
+
+.priority-signal__bars > span:nth-child(1) { height: 25%; }
+.priority-signal__bars > span:nth-child(2) { height: 50%; }
+.priority-signal__bars > span:nth-child(3) { height: 75%; }
+.priority-signal__bars > span:nth-child(4) { height: 100%; }
+
+.priority-signal__bars > .is-level-1 { background: var(--lilac-chart-pastel); }
+.priority-signal__bars > .is-level-2 { background: var(--lilac-login); }
+.priority-signal__bars > .is-level-3 { background: var(--lilac-accent); }
+.priority-signal__bars > .is-level-4 { background: #1c2541; }
