@@ -218,6 +218,19 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
     expect(await db.getRepository(Team).count()).toBe(2);
   });
 
+  it('istenen kimliklerin iş emri özetini ekip adı ve gecikme bilgisiyle döner', async () => {
+    const { data } = await service.findAllWorkOrders({ search: 'IE-TEST-LOW' });
+    const low = data[0];
+
+    const summaries = await service.findWorkOrderSummaries([low.id, 2147483647]);
+    expect(summaries).toEqual([{
+      id: low.id, code: 'IE-TEST-LOW', title: 'Trafo bakımı',
+      status: WorkOrderStatus.OPEN, priority: WorkOrderPriority.LOW,
+      teamName: teamA.name, isOverdue: true,
+    }]);
+    expect(await service.findWorkOrderSummaries([])).toEqual([]);
+  });
+
   describe('Mekânsal iş emri sorguları', () => {
     const kadikoy = { minLng: 29.00, minLat: 40.97, maxLng: 29.05, maxLat: 40.99 };
     const taksim = { lat: 41.037, lng: 28.985 };

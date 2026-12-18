@@ -172,6 +172,27 @@ export class WorkOrdersService {
     return { items: rows.slice(0, limit).map(mapWorkOrder), truncated: rows.length > limit };
   }
 
+  // Bildirim listesi gibi başka servislerin kayıtlarını iş emri bilgisiyle zenginleştirmek için kısa özet
+  async findWorkOrderSummaries(ids: number[]) {
+    if (ids.length === 0) return [];
+    return this.workOrderRepository
+      .createQueryBuilder(WORK_ORDER_ALIAS)
+      .leftJoin('wo.team', 'team')
+      .select('wo.id', 'id')
+      .addSelect('wo.code', 'code')
+      .addSelect('wo.title', 'title')
+      .addSelect('wo.status', 'status')
+      .addSelect('wo.priority', 'priority')
+      .addSelect('team.name', 'teamName')
+      .addSelect(IS_OVERDUE_SQL, 'isOverdue')
+      .where('wo.id IN (:...ids)', { ids })
+      .orderBy('wo.id', 'ASC')
+      .getRawMany<Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority'> & {
+        teamName: string | null;
+        isOverdue: boolean;
+      }>();
+  }
+
   async findNearbyWorkOrders({ lat, lng, radius }: NearbyWorkOrdersQuery) {
     const point = 'ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography';
     const rows = await this.locatedWorkOrders()

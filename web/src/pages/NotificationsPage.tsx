@@ -1,6 +1,6 @@
 import { Card, Empty, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
-import NotificationList from '../components/NotificationList';
+import NotificationTable from '../components/NotificationTable';
 import PageHeader from '../components/PageHeader';
 import WorkforceUserSelect from '../components/WorkforceUserSelect';
 
@@ -20,7 +20,7 @@ export default function NotificationsPage() {
           style={{ width: 360, maxWidth: '100%', marginBottom: 16 }}
         />
         {selected ? (
-          <NotificationList workforceUserId={selected} />
+          <NotificationTable workforceUserId={selected} />
         ) : (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
