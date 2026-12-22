@@ -8,6 +8,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import AuthProvider from './auth/AuthProvider';
 import './index.css';
+// Tüm liste tablolarının ortak görünümü (className="data-grid")
+import './components/DataGrid.css';
 
 dayjs.locale('tr');
 

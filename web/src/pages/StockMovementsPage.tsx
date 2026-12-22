@@ -62,7 +62,7 @@ export default function StockMovementsPage() {
           onChange={(dates) => update({ from: dates?.[0]?.format(dateFormat), to: dates?.[1]?.format(dateFormat) })} />
       </Flex>
       {error && <Alert type="error" showIcon message={extractErrorMessage(error)} />}
-      <Table<Movement> rowKey="id" dataSource={movements.data?.items} loading={movements.isFetching} scroll={{ x: 800 }}
+      <Table<Movement> className="data-grid" size="middle" rowKey="id" dataSource={movements.data?.items} loading={movements.isFetching} scroll={{ x: 800 }}
         pagination={{ current: page, pageSize: 20, total: movements.data?.total, showSizeChanger: false, onChange: (next) => update({ page: next === 1 ? undefined : next }) }}
         columns={[
           { title: 'Tarih', dataIndex: 'createdAt', render: (value: string) => time.format(new Date(value)) },

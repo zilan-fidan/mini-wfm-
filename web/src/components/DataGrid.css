@@ -35,7 +35,8 @@
   font-size: 13px;
 }
 
-.data-grid .data-grid__row--alt > td {
+/* Sırayla açık lila satırlar; antd'nin gizli ölçü satırı sayılmasın diye yalnızca veri satırları sayılır */
+.data-grid .ant-table-tbody > tr:nth-child(even of .ant-table-row) > td {
   background: #f8f7fe;
 }
 

@@ -100,7 +100,7 @@ export default function TeamMembersCard({ team, loading }: Props) {
         )
       }
     >
-      <Table<WorkforceUser>
+      <Table<WorkforceUser> className="data-grid" size="middle"
         rowKey="id"
         columns={columns}
         dataSource={members}

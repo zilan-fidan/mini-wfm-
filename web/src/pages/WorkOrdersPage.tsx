@@ -12,7 +12,6 @@ import TeamSelect from '../components/TeamSelect';
 import TeamFieldOverview from '../components/TeamFieldOverview';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
 import { OverdueBadge, PrioritySignal, StatusIndicator } from '../components/WorkOrderTags';
-import '../components/DataGrid.css';
 import type { ListWorkOrdersParams, WorkOrder, WorkOrderPriority, WorkOrderStatus } from '../types/work-order';
 import { ISTANBUL_TIME_ZONE } from '../utils/date';
 import { ACTIVE_WORK_ORDER_STATUSES, PRIORITY_OPTIONS, STATUS_OPTIONS } from '../utils/work-order';
@@ -166,6 +165,18 @@ export default function WorkOrdersPage() {
       render: dateTime,
     },
     {
+      title: 'Başlangıç',
+      dataIndex: 'startedAt',
+      width: 170,
+      render: (startedAt: string | null) => (startedAt ? dateTime(startedAt) : empty),
+    },
+    {
+      title: 'Bitiş',
+      dataIndex: 'finishedAt',
+      width: 170,
+      render: (finishedAt: string | null) => (finishedAt ? dateTime(finishedAt) : empty),
+    },
+    {
       title: 'Son Tarih',
       dataIndex: 'dueAt',
       width: 230,
@@ -275,7 +286,7 @@ export default function WorkOrdersPage() {
           className="data-grid"
           rowKey="id"
           size="middle"
-          scroll={{ x: 1480 }}
+          scroll={{ x: 1820 }}
           // Sıralama hiç kaldırılmaz: kaldırınca varsayılan "oluşturulma azalan"a dönülüyordu ve
           // varsayılan sütunda (Oluşturulma) tıklamak hiçbir şeyi değiştirmiyordu. Tıklama artan ↔ azalan gider.
           sortDirections={['ascend', 'descend', 'ascend']}
@@ -283,7 +294,6 @@ export default function WorkOrdersPage() {
           dataSource={data?.data}
           loading={isFetching}
           locale={{ emptyText: 'Kayıt bulunamadı' }}
-          rowClassName={(_, index) => (index % 2 ? 'data-grid__row--alt' : '')}
           onChange={(_, __, sorter) => {
             const s = sorter as SorterResult<WorkOrder>;
             const field = s.column ? ((s.column as { dataIndex?: string }).dataIndex as SortBy) : 'createdAt';

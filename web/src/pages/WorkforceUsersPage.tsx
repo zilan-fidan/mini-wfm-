@@ -225,7 +225,7 @@ export default function WorkforceUsersPage() {
           />
         </Space>
 
-        <Table<WorkforceUser>
+        <Table<WorkforceUser> className="data-grid" size="middle"
           rowKey="id"
           scroll={{ x: 820 }}
           columns={getColumns({

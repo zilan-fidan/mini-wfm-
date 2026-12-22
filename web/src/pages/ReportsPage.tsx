@@ -173,7 +173,7 @@ export default function ReportsPage() {
             CSV indir
           </Button>
         </Flex>
-        <Table<TeamSummaryRow>
+        <Table<TeamSummaryRow> className="data-grid"
           rowKey="teamId"
           size="middle"
           scroll={{ x: 1080 }}

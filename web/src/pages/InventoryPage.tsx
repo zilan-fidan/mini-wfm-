@@ -78,7 +78,7 @@ export default function InventoryPage({ activeTab }: { activeTab: 'warehouses' |
             action={<Button size="small" onClick={() => void list.refetch()}>Tekrar dene</Button>} />}
           {remove.isError && <Alert type="error" showIcon message={extractErrorMessage(remove.error)} />}
           {activeTab === 'warehouses' ? (
-            <Table<Warehouse> rowKey="id" loading={warehouses.isFetching} dataSource={warehouses.data?.filter(matches)}
+            <Table<Warehouse> className="data-grid" size="middle" rowKey="id" loading={warehouses.isFetching} dataSource={warehouses.data?.filter(matches)}
               scroll={{ x: 840 }} pagination={{ pageSize: 10, showSizeChanger: false }}
               locale={{ emptyText: 'Depo bulunamadı' }}
               columns={[
@@ -104,7 +104,7 @@ export default function InventoryPage({ activeTab }: { activeTab: 'warehouses' |
               ]}
             />
           ) : (
-            <Table<Material> rowKey="id" loading={materials.isFetching} dataSource={materials.data?.filter(matches)}
+            <Table<Material> className="data-grid" size="middle" rowKey="id" loading={materials.isFetching} dataSource={materials.data?.filter(matches)}
               scroll={{ x: 740 }} pagination={{ pageSize: 10, showSizeChanger: false }}
               locale={{ emptyText: 'Malzeme bulunamadı' }}
               columns={[

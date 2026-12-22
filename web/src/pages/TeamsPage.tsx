@@ -201,7 +201,7 @@ export default function TeamsPage() {
           />
         </Space>
 
-        <Table<Team>
+        <Table<Team> className="data-grid" size="middle"
           rowKey="id"
           scroll={{ x: 720 }}
           columns={getColumns({
