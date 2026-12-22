@@ -36,3 +36,19 @@ export type AccountNotificationsPage = {
   page: number;
   pageSize: number;
 };
+
+export type WorkOrderNotificationEvent = {
+  id: number;
+  eventId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  createdAt: string;
+  recipientCount: number;
+};
+
+export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
+  WORK_ORDER_ASSIGNED: 'Atama',
+  WORK_ORDER_OVERDUE: 'Gecikme',
+  WORK_ORDER_COMMENTED: 'Yorum',
+};

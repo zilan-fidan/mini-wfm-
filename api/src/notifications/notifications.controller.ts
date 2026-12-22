@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Logger, Query } from '@nestjs/common';
+import { Controller, Get, Inject, Logger, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import {ApiBadRequestResponse,ApiBearerAuth,ApiForbiddenResponse, ApiOkResponse,ApiOperation,ApiServiceUnavailableResponse,ApiTags,ApiUnauthorizedResponse,} from '@nestjs/swagger';
 import { firstValueFrom } from 'rxjs';
@@ -59,5 +59,20 @@ export class NotificationsController {
       ...n,
       workOrder: n.entityType === 'WORK_ORDER' && n.entityId !== null ? byId.get(n.entityId) ?? null : null,
     }));
+  }
+
+  @Roles(Role.ADMIN, Role.PLANNER, Role.VIEWER)
+  @Get('work-orders/:workOrderId')
+  @ApiOperation({
+    summary: 'İş emrinin ürettiği bildirimleri listeler',
+    description: 'Yetkili roller: ADMIN, PLANNER, VIEWER. Olay başına tek satır (alıcı sayısıyla), en yeni 100 olay.',
+  })
+  @ApiOkResponse({ description: 'Bildirim olayları' })
+  @ApiBadRequestResponse({ description: 'Geçersiz iş emri ID' })
+  @ApiUnauthorizedResponse({ description: 'Token eksik veya geçersiz' })
+  @ApiForbiddenResponse({ description: 'Bu işlem için yetkiniz yok' })
+  @ApiServiceUnavailableResponse({ description: 'notification-service çalışmıyor' })
+  findForWorkOrder(@Param('workOrderId', ParseIntPipe) workOrderId: number) {
+    return this.client.send('findWorkOrderNotifications', { workOrderId });
   }
 }

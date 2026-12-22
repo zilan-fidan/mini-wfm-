@@ -263,6 +263,29 @@ describe('Bildirim idempotency (PostgreSQL entegrasyon)', () => {
     ]));
   });
 
+  it('iş emrinin bildirimlerini olay başına tek satırda, alıcı sayısıyla ve yeniden eskiye döner', async () => {
+    const workOrder = { id: 4242, code: 'IE-4242', title: 'Hat bakımı', version: 1, priority: 'HIGH' as const };
+    const assigned = assignedEvent({ workOrder: { ...workOrder, dueAt: new Date().toISOString() } });
+    const overdue = overdueEvent({
+      workOrder: { ...workOrder, status: 'ASSIGNED', dueAt: '2026-11-24T09:00:00.000Z' },
+      recipientAccountIds: [77],
+    });
+    await service.createForWorkOrderAssigned(assigned);
+    await service.createForWorkOrderOverdue(overdue);
+    await service.createForWorkOrderAssigned(assignedEvent()); // başka iş emri
+
+    const rows = await service.findByWorkOrder(4242);
+
+    expect(rows).toEqual([
+      expect.objectContaining({ eventId: overdue.eventId, type: 'WORK_ORDER_OVERDUE', recipientCount: 3 }),
+      expect.objectContaining({
+        eventId: assigned.eventId, type: 'WORK_ORDER_ASSIGNED', recipientCount: 2,
+        title: 'Ekibinize iş emri atandı: IE-4242',
+      }),
+    ]);
+    expect(await service.findByWorkOrder(4243)).toEqual([]);
+  });
+
   it('ekipsiz iş emri oluşturan hesaba bildirim gider ve okuma işlemleri hesapla sınırlıdır', async () => {
     const controller = new NotificationsController(service);
     const owner = 101;

@@ -71,6 +71,16 @@ describe('Bildirim listesi API', () => {
     },
   );
 
+  it('iş emri bildirimleri notification-service\'e iş emri ID ile sorulur', () => {
+    controller.findForWorkOrder(42);
+    expect(send).toHaveBeenCalledWith('findWorkOrderNotifications', { workOrderId: 42 });
+    expect(Reflect.getMetadata(ROLES_KEY, NotificationsController.prototype.findForWorkOrder)).toEqual([
+      Role.ADMIN,
+      Role.PLANNER,
+      Role.VIEWER,
+    ]);
+  });
+
   it('ADMIN, PLANNER ve VIEWER okuyabilir', () => {
     expect(Reflect.getMetadata(ROLES_KEY, NotificationsController.prototype.findAll)).toEqual([
       Role.ADMIN,

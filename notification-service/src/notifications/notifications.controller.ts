@@ -36,6 +36,11 @@ export class NotificationsController {
     return notifications;
   }
 
+  @MessagePattern('findWorkOrderNotifications', Transport.TCP)
+  findWorkOrderNotifications(@Payload() payload: { workOrderId: number }) {
+    return this.notificationsService.findByWorkOrder(this.positiveInteger(payload?.workOrderId, 'workOrderId'));
+  }
+
   @MessagePattern('findAccountNotifications', Transport.TCP)
   findAccountNotifications(@Payload() payload: { accountId: number; unreadOnly: boolean; page: number }) {
     const accountId = this.positiveInteger(payload?.accountId, 'accountId');
