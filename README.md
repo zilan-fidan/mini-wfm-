@@ -316,6 +316,9 @@ Her personel **en fazla bir** ekipte olabilir; bir ekibin birden çok personeli 
 | Personel zaten bir ekipte | `409`, mesajda hangi ekipte olduğu yazar |
 | Çıkarılmak istenen personel o ekipte değil | `404` |
 | Üyesi olan bir ekip silinmek isteniyor | `409` |
+| Açık iş emri bulunan ekip pasife alınmak veya silinmek isteniyor | `409` |
+| Yalnızca kapalı (geçmiş) iş emri bulunan ekip silinmek isteniyor | `409`; ekip pasife alınabilir |
+| Açık iş emri bulunan ekibin son aktif personeli çıkarılmak, pasife alınmak veya silinmek isteniyor | `409` |
 
 Tüm hata cevapları `{ "statusCode": number, "message": string, "details"?: unknown }` biçimindedir ve arayüzde mesaj olarak gösterilir.
 
@@ -616,16 +619,22 @@ oluşturulduğunda ilk geçmiş kaydı ekipsiz işlerde `null → OPEN`, ekip se
 
 ### Ekip pasifleştirme ve personel çıkarma kararı
 
-**Durum: Mentor onayı bekleniyor.**
+**Durum: Onaylandı ve uygulandı.**
 
-Karar verilmesi gereken konu, aktif iş emri bulunan bir ekibin pasifleştirilmesine veya ekipteki son
-aktif personelin çıkarılmasına izin verilip verilmeyeceğidir.
+Açık iş emri: `OPEN`, `ASSIGNED` veya `IN_PROGRESS` durumundaki iş emri. Kurallar:
 
-Önerilen yaklaşım: `OPEN`, `ASSIGNED` veya `IN_PROGRESS` durumunda iş emri atanmış bir ekip
-pasifleştirilememeli; bu ekibin son aktif personelinin çıkarılması ya da pasifleştirilmesi de
-engellenmelidir. Böylece devam eden bir iş emri sorumlu ekipsiz veya aktif personelsiz kalmaz.
-Kural mentor değerlendirmesinden sonra kesinleştirilerek ilgili ekip ve personel işlemlerine
-uygulanacaktır.
+- Açık iş emri bulunan ekip pasife alınamaz ve silinemez (`409`).
+- Açık iş emri bulunan ekibin son aktif personeli ekipten çıkarılamaz, pasife alınamaz ve silinemez (`409`).
+  Başka bir ekibe aktarma, çıkarıp eklemekle yapıldığı için bu kurala tabidir. Pasif üyeler sayılmaz.
+- Atamada ekip aktif olmalı ve en az bir aktif üyesi bulunmalıdır (B19).
+- Geçmiş iş emirlerinin ekip bilgisi korunur: kapalı iş emri bulunan ekip de silinemez (`409`), pasife alınabilir.
+  `work_order.team_id` yabancı anahtarı `ON DELETE RESTRICT`'tir (`RestrictWorkOrderTeamDelete1797700000000`).
+
+**Eşzamanlılık.** Kontroller ve yazma aynı transaction'da, satır kilidi altında yapılır. Kilit sırası tüm
+akışlarda aynıdır: `work_order → team → workforce_user`. Atama ekibi `FOR SHARE`, ekip pasifleştirme/silme,
+üye çıkarma ve personel pasifleştirme/silme ekibi `FOR UPDATE` ile kilitler; bu yüzden birbiriyle yarışan
+işlemler sırayla değerlendirilir ve sonuçta tutarsız veri oluşmaz. Ayrıntılar:
+`workforce-service/src/teams/team-integrity.ts`; testler: `team-integrity.integration.spec.ts`.
 
 ### Yeni bir iş emri durumu ekleme
 

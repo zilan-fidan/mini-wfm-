@@ -1,10 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { RpcException } from '@nestjs/microservices';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, ILike, Repository } from 'typeorm';
 import { CreateWorkforceUserDto } from './dto/create-workforce-user.dto';
 import { UpdateWorkforceUserDto } from './dto/update-workforce-user.dto';
 import { WorkforceUser } from './entities/workforce-user.entity';
 import { FindAllWorkforceUsersDto } from './dto/find-all-workforce-users.dto';
+import { assertNotLastActiveMember, lockMemberWithTeam } from '../teams/team-integrity';
+
+const workforceUserNotFound = () =>
+  new RpcException({ statusCode: HttpStatus.NOT_FOUND, message: 'Personel bulunamadı' });
 
 @Injectable()
 export class WorkforceUsersService {
@@ -60,13 +65,32 @@ export class WorkforceUsersService {
   }
 
 
+  // Kilit sırası: ekip (FOR UPDATE) → personel. Pasife alma, ekibin son aktif üyesini düşürmemeli.
   async update(workforceUser: WorkforceUser, updateWorkforceUserDto: UpdateWorkforceUserDto): Promise<WorkforceUser> {
-    Object.assign(workforceUser, updateWorkforceUserDto);
-    return this.workforceUserRepository.save(workforceUser);
+    await this.workforceUserRepository.manager.transaction(async (manager) => {
+      const locked = await lockMemberWithTeam(manager, workforceUser.id);
+      if (!locked) throw workforceUserNotFound();
+
+      if (updateWorkforceUserDto.isActive === false) {
+        await assertNotLastActiveMember(manager, locked.member, 'pasife alınamaz');
+      }
+      await manager.getRepository(WorkforceUser).save(Object.assign(locked.member, updateWorkforceUserDto));
+    });
+
+    // Yanıtta ekip { id, name } olarak döner
+    const updated = await this.findOne(workforceUser.id);
+    if (!updated) throw workforceUserNotFound();
+    return updated;
   }
 
 
   async remove(workforceUser: WorkforceUser): Promise<void> {
-    await this.workforceUserRepository.remove(workforceUser);
+    await this.workforceUserRepository.manager.transaction(async (manager) => {
+      const locked = await lockMemberWithTeam(manager, workforceUser.id);
+      if (!locked) throw workforceUserNotFound();
+
+      await assertNotLastActiveMember(manager, locked.member, 'silinemez');
+      await manager.getRepository(WorkforceUser).remove(locked.member);
+    });
   }
 }

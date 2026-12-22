@@ -151,35 +151,6 @@ describe('TeamsService', () => {
     });
   });
 
-  describe('update', () => {
-    it('yalnızca gönderilen alanları günceller', async () => {
-      const team = makeTeam({ name: 'A Ekibi', description: 'Eski' });
-      repository.save.mockImplementation(async (t: Team) => t);
-
-      const result = await service.update(team, { description: 'Yeni' });
-
-      expect(result.name).toBe('A Ekibi');
-      expect(result.description).toBe('Yeni');
-      expect(repository.save).toHaveBeenCalledTimes(1);
-    });
-
-    it('isActive false ile ekibi pasife alır', async () => {
-      repository.save.mockImplementation(async (t: Team) => t);
-
-      const result = await service.update(makeTeam(), { isActive: false });
-
-      expect(result.isActive).toBe(false);
-    });
-  });
-
-  describe('remove', () => {
-    it('verilen ekibi siler', async () => {
-      const team = makeTeam();
-      repository.remove.mockResolvedValue(team);
-
-      await service.remove(team);
-
-      expect(repository.remove).toHaveBeenCalledWith(team);
-    });
-  });
+  // update, remove, addMember ve removeMember transaction ve satır kilidi kullandığı için
+  // gerçek PostgreSQL ile team-integrity.integration.spec.ts dosyasında test edilir.
 });

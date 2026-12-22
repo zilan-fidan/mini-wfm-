@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WorkOrder } from './entities/work-order.entity';
-import { DataSource, EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
+import { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { WorkOrderStatusHistory } from './entities/work-order-status-history.entity';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { RpcException } from '@nestjs/microservices';
@@ -31,9 +31,13 @@ async function resolveAssignment(manager: EntityManager, teamId: number | null |
     throw new RpcException({ statusCode: 400, message: 'Atama için geçerli bir teamId zorunludur' });
   }
 
+  // Ekip FOR SHARE ile kilitlenir (kilit sırası: work_order → team → workforce_user, bkz. teams/team-integrity.ts).
+  // Ekip pasifleştirme, silme ve üye çıkarma FOR UPDATE aldığı için aktiflik ve aktif üye kontrolü
+  // bu işlemlerle sırayla çalışır; aynı ekibe paralel atamalar ise birbirini beklemez.
   const team = await manager.getRepository(Team).findOne({
     select: { id: true, name: true, isActive: true },
     where: { id: teamId },
+    lock: { mode: 'pessimistic_read' },
   });
   if (!team) {
     throw new RpcException({ statusCode: 404, message: 'Ekip bulunamadı' });
@@ -366,22 +370,6 @@ export class WorkOrdersService {
   }
 
 
-
- async hasOpenWorkOrdersForTeam(teamId: number,): Promise<boolean> {
-  return this.workOrderRepository.exists({
-    where: {
-      teamId,
-      status: In([
-        WorkOrderStatus.OPEN,
-        WorkOrderStatus.ASSIGNED,
-        WorkOrderStatus.IN_PROGRESS,
-      ]),
-    },
-  });
-  
-}
-
- 
 async changeWorkOrderStatus(
   workOrderId: number,
   toStatus: WorkOrderStatus,
