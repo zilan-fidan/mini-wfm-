@@ -1,4 +1,5 @@
 import {
+  CarOutlined,
   ArrowLeftOutlined,
   BarChartOutlined,
   AppstoreOutlined,
@@ -57,6 +58,7 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
     items: [
       { key: '/teams', label: 'Ekipler', icon: <TeamOutlined /> },
       { key: '/workforce-users', label: 'Personeller', icon: <UserOutlined /> },
+      { key: '/vehicles', label: 'Araçlar', icon: <CarOutlined /> },
     ],
   },
   {

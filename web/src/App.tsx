@@ -27,6 +27,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const ShiftsPage = lazy(() => import('./pages/ShiftsPage'));
 const TeamDetailPage = lazy(() => import('./pages/TeamDetailPage'));
 const TeamsPage = lazy(() => import('./pages/TeamsPage'));
+const VehiclesPage = lazy(() => import('./pages/VehiclesPage'));
 const WorkOrderDetailPage = lazy(() => import('./pages/WorkOrderDetailPage'));
 const WorkOrdersPage = lazy(() => import('./pages/WorkOrdersPage'));
 const WorkforceUserDetailPage = lazy(() => import('./pages/WorkforceUserDetailPage'));
@@ -83,6 +84,7 @@ export default function App() {
               <Route path="/inventory/materials/:id" element={<MaterialDetailPage />} />
               <Route path="/inventory/movements" element={<StockMovementsPage />} />
               <Route path="/teams" element={<TeamsPage />} />
+              <Route path="/vehicles" element={<VehiclesPage />} />
               <Route path="/teams/:id" element={<TeamDetailPage />} />
               <Route path="/workforce-users" element={<WorkforceUsersPage />} />
               <Route path="/workforce-users/:id" element={<WorkforceUserDetailPage />} />

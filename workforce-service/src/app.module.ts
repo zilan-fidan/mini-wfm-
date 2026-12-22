@@ -13,6 +13,7 @@ import { RpcLoggingInterceptor } from './common/correlation/rpc-logging.intercep
 import { AccountsModule } from './account/accounts.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { VehiclesModule } from './vehicles/vehicles.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
@@ -36,6 +37,7 @@ import { LocationQueryLogger } from './common/geo/location-query.logger';
     ShiftsModule,
     LeavesModule,
     InventoryModule,
+    VehiclesModule,
     WorkOrdersModule,
     ReportsModule,
     TypeOrmModule.forRootAsync({

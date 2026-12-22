@@ -102,3 +102,13 @@
 .priority-signal__bars > .is-level-2 { background: var(--lilac-login); }
 .priority-signal__bars > .is-level-3 { background: var(--lilac-accent); }
 .priority-signal__bars > .is-level-4 { background: #1c2541; }
+
+/* Araç iş durumu */
+.vehicle-work--working {
+  color: var(--lilac-accent);
+  font-weight: 600;
+}
+
+.vehicle-work--available {
+  color: #15803d;
+}
