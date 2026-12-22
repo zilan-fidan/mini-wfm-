@@ -228,7 +228,18 @@ export class WorkOrdersService {
       .createQueryBuilder(WORK_ORDER_ALIAS)
       .leftJoin(`${WORK_ORDER_ALIAS}.team`, 'team')
       .addSelect(['team.id', 'team.name'])
-      .addSelect(IS_OVERDUE_SQL, 'is_overdue');
+      .addSelect(IS_OVERDUE_SQL, 'is_overdue')
+      // Başlangıç: işe ilk başlanan an; bitiş: kapanış (tamamlandı/iptal) anı. Kapalı durumlar son durumdur.
+      .addSelect((sub) => sub
+        .select('MIN(started.changedAt)')
+        .from(WorkOrderStatusHistory, 'started')
+        .where('started.workOrderId = wo.id')
+        .andWhere('started.toStatus = :startedStatus', { startedStatus: WorkOrderStatus.IN_PROGRESS }), 'started_at')
+      .addSelect((sub) => sub
+        .select('MAX(finished.changedAt)')
+        .from(WorkOrderStatusHistory, 'finished')
+        .where('finished.workOrderId = wo.id')
+        .andWhere('finished.toStatus IN (:...finishedStatuses)', { finishedStatuses: CLOSED_WORK_ORDER_STATUSES }), 'finished_at');
 
     // Kullanıcı değerleri her zaman parametre olarak gider
     if (search) {
@@ -274,7 +285,7 @@ export class WorkOrdersService {
       .addOrderBy('wo.id', direction)
       .offset((page - 1) * limit)
       .limit(limit)
-      .getRawAndEntities<{ is_overdue: boolean }>();
+      .getRawAndEntities<{ is_overdue: boolean; started_at: Date | null; finished_at: Date | null }>();
 
     const data = entities.map((workOrder, index) => ({
       id: workOrder.id,
@@ -293,6 +304,8 @@ export class WorkOrdersService {
         ? { id: workOrder.team.id, name: workOrder.team.name }
         : null,
       isOverdue: raw[index]?.is_overdue === true,
+      startedAt: raw[index]?.started_at ?? null,
+      finishedAt: raw[index]?.finished_at ?? null,
     }));
 
     return { data, total, page, limit };

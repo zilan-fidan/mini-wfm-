@@ -218,6 +218,33 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
     expect(await db.getRepository(Team).count()).toBe(2);
   });
 
+  it('başlangıç ilk "devam ediyor", bitiş kapanış anıdır; geçmişi olmayanlarda ikisi de null', async () => {
+    const done = await db.getRepository(WorkOrder).save({
+      code: 'IE-TEST-TIMES', title: 'Zaman testi', priority: WorkOrderPriority.LOW,
+      status: WorkOrderStatus.COMPLETED, dueAt: future, createdById,
+    });
+    const fresh = (await service.findAllWorkOrders({ search: 'IE-TEST-LOW' })).data[0];
+    const startedAt = new Date('2026-03-01T08:00:00Z');
+    const finishedAt = new Date('2026-03-01T11:30:00Z');
+    const history = db.getRepository(WorkOrderStatusHistory);
+    const row = (toStatus: WorkOrderStatus, fromStatus: WorkOrderStatus, changedAt: Date) =>
+      ({ workOrderId: done.id, fromStatus, toStatus, changedById: createdById, changedAt });
+    await history.insert([
+      row(WorkOrderStatus.ASSIGNED, WorkOrderStatus.OPEN, new Date('2026-03-01T07:00:00Z')),
+      row(WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.ASSIGNED, startedAt),
+      row(WorkOrderStatus.COMPLETED, WorkOrderStatus.IN_PROGRESS, finishedAt),
+    ]);
+
+    try {
+      const after = await service.findAllWorkOrders({ limit: 100 });
+      expect(after.data.find(({ id }) => id === done.id)).toMatchObject({ startedAt, finishedAt });
+      expect(after.data.find(({ id }) => id === fresh.id)).toMatchObject({ startedAt: null, finishedAt: null });
+    } finally {
+      await history.delete({ workOrderId: done.id });
+      await db.getRepository(WorkOrder).delete({ id: done.id });
+    }
+  });
+
   it('istenen kimliklerin iş emri özetini ekip adı ve gecikme bilgisiyle döner', async () => {
     const { data } = await service.findAllWorkOrders({ search: 'IE-TEST-LOW' });
     const low = data[0];
