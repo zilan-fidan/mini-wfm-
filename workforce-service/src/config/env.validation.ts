@@ -81,7 +81,7 @@ export const envValidationSchema = Joi.object<WorkforceEnv>({
   // Bu süreyi (ms) aşan sorgular, sorgu logları kapalı olsa da uyarı olarak loglanır. 0 = kapalı.
   DB_SLOW_QUERY_MS: Joi.number().integer().min(0).max(600000).default(1000),
 
-  // ör. amqp://wfm:wfm@localhost:5672 — RabbitMQ kapalı olsa da servis açılır (B23)
+  // ör. amqp://<kullanıcı>:<parola>@localhost:5672 — RabbitMQ kapalı olsa da servis açılır (B23)
   RABBITMQ_URL: Joi.string()
     .uri({ scheme: ['amqp', 'amqps'] })
     .required(),

@@ -5,14 +5,18 @@
 # Profili olmayan servisler her zaman açılır; "app" profilindekiler yalnız --profile app verilince açılır.
 # Container'lar birbirine servis adıyla ulaşır (postgres:5432, rabbitmq:5672, workforce-service:4001 ...).
 # localhost ve 5433 yalnız bilgisayardan (yerel geliştirme) bağlanırken geçerlidir.
+#
+# Parolalar bu dosyada tutulmaz: Compose, kök dizindeki git dışı .env dosyasını otomatik okur.
+# İlk kurulum: cp .env.example .env ve değerleri doldurun (README → Kurulum). Değer eksikse Compose açılmaz.
+# Bilgisayara yayımlanan portlar yalnız 127.0.0.1'e bağlıdır; aynı ağdaki başka cihazlar erişemez.
 
 x-db-env: &db-env
   DB_HOST: postgres
   DB_PORT: 5432
   DB_USERNAME: postgres
-  DB_PASSWORD: postgres
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD kök .env dosyasında tanımlı olmalı}
   DB_DATABASE: mini_wfm
-  RABBITMQ_URL: amqp://wfm:wfm@rabbitmq:5672
+  RABBITMQ_URL: amqp://${RABBITMQ_USER:?RABBITMQ_USER kök .env dosyasında tanımlı olmalı}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD kök .env dosyasında tanımlı olmalı}@rabbitmq:5672
   GRAPH_RABBITMQ_QUEUE: ${GRAPH_RABBITMQ_QUEUE:-inventory-graph}
 
 services:
@@ -23,11 +27,12 @@ services:
 
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      # Yalnız volume ilk oluşturulurken okunur; sonradan değiştirmek mevcut parolayı değiştirmez
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD kök .env dosyasında tanımlı olmalı}
       POSTGRES_DB: mini_wfm
 
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432" # DataGrip ve yerel servisler: localhost:5433
 
     volumes:
       - mini_wfm_postgres_data:/var/lib/postgresql/data
@@ -52,7 +57,7 @@ services:
       retries: 10
 
   rabbitmq:
-    # "-management" etiketi yönetim arayüzünü içerir: http://localhost:15672 (wfm / wfm)
+    # "-management" etiketi yönetim arayüzünü içerir: http://localhost:15672 (kök .env'deki RABBITMQ_USER / RABBITMQ_PASSWORD)
     image: rabbitmq:4-management
     container_name: mini-wfm-rabbitmq
     # RabbitMQ verisini node adına (hostname'e) göre saklar; sabit olmazsa
@@ -60,12 +65,13 @@ services:
     hostname: mini-wfm-rabbitmq
 
     environment:
-      RABBITMQ_DEFAULT_USER: wfm
-      RABBITMQ_DEFAULT_PASS: wfm
+      # Yalnız volume ilk oluşturulurken okunur; sonradan değiştirmek mevcut parolayı değiştirmez
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER kök .env dosyasında tanımlı olmalı}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD kök .env dosyasında tanımlı olmalı}
 
     ports:
-      - "5672:5672"   # AMQP: workforce-service ve notification-service bağlanır
-      - "15672:15672" # Yönetim arayüzü
+      - "127.0.0.1:5672:5672"   # AMQP: yerelde pnpm start:dev ile çalışan servisler bağlanır
+      - "127.0.0.1:15672:15672" # Yönetim arayüzü
 
     volumes:
       - mini_wfm_rabbitmq_data:/var/lib/rabbitmq
@@ -80,7 +86,8 @@ services:
   neo4j:
     image: neo4j:5
     environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-mini-wfm-graph}
+      # Yalnız volume ilk oluşturulurken okunur; en az 8 karakter
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD kök .env dosyasında tanımlı olmalı}
     ports:
       - "127.0.0.1:7474:7474"
       - "127.0.0.1:7687:7687"
@@ -99,7 +106,7 @@ services:
     environment:
       <<: *db-env
       NEO4J_URI: bolt://neo4j:7687
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-mini-wfm-graph}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?NEO4J_PASSWORD kök .env dosyasında tanımlı olmalı}
       WORKFORCE_SERVICE_HOST: workforce-service
       WORKFORCE_SERVICE_PORT: 4001
       # Container ağında api'nin erişebilmesi için tüm arayüzler dinlenir; port dışarı açılmaz
@@ -196,7 +203,7 @@ services:
       # web (nginx) Compose ağındaki özel IP'den gelir; istemci IP'si X-Forwarded-For'dan okunur
       TRUST_PROXY: loopback, uniquelocal
     ports:
-      - "3000:3000"   # Swagger: http://localhost:3000/docs
+      - "127.0.0.1:3000:3000"   # Swagger: http://localhost:3000/docs
     depends_on:
       workforce-service:
         condition: service_healthy
@@ -215,7 +222,7 @@ services:
     build: ./web
     image: mini-wfm/web
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       api:
         condition: service_healthy

@@ -32,7 +32,7 @@ export const envValidationSchema = Joi.object<NotificationEnv>({
   DB_PASSWORD: Joi.string().required(),
   DB_DATABASE: Joi.string().required(),
 
-  // ör. amqp://wfm:wfm@localhost:5672
+  // ör. amqp://<kullanıcı>:<parola>@localhost:5672
   RABBITMQ_URL: Joi.string()
     .uri({ scheme: ['amqp', 'amqps'] })
     .required(),
