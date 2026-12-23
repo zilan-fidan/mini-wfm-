@@ -353,12 +353,4 @@ async findOverlappingShift(
 
   return query.getOne();
 }
-// Personelin en az bir vardiyası var mı diye hızlıca kontrol eder.
-async hasShiftsForWorkforceUser(
-  workforceUserId: number,
-): Promise<boolean> {
-  return this.shiftRepository.exists({
-    where: { workforceUserId },
-  });
-}
 }

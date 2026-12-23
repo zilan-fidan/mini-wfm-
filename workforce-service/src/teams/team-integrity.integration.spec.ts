@@ -6,6 +6,8 @@ import { Account } from '../account/entities/account.entity';
 import { AccountRole } from '../account/entities/account-role.enum';
 import { CorrelationContextService } from '../common/correlation/correlation-context.service';
 import { OutboxEvent } from '../events/outbox-event.entity';
+import { LeaveRequest } from '../leaves/leave-request.entity';
+import { Shift } from '../shifts/entities/shift.entity';
 import { WorkOrderEventsPublisher } from '../events/work-order-events.publisher';
 import { WorkOrderOutbox } from '../events/work-order-outbox.service';
 import { WorkOrder } from '../work-orders/entities/work-order.entity';
@@ -119,7 +121,8 @@ describe('Ekip – personel – iş emri bütünlüğü (PostgreSQL entegrasyon)
   }
 
   beforeAll(async () => {
-    const entities = [Team, WorkforceUser, WorkOrder, WorkOrderStatusHistory, Account, OutboxEvent];
+    // Personel silme vardiya ve izin kayıtlarını da kontrol eder
+    const entities = [Team, WorkforceUser, WorkOrder, WorkOrderStatusHistory, Account, OutboxEvent, Shift, LeaveRequest];
     const tables = getMetadataArgsStorage().tables.filter((table) => entities.includes(table.target as typeof Team));
     const originalSchemas = tables.map((table) => table.schema);
     tables.forEach((table) => { table.schema = schema; });

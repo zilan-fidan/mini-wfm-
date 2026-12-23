@@ -7,7 +7,6 @@ import { WorkforceUsersController } from './workforce-users.controller';
 import { WorkforceUsersService } from './workforce-users.service';
 import { WorkforceUser } from './entities/workforce-user.entity';
 import { Team } from '../teams/entities/team.entity';
-import { ShiftsService } from '../shifts/shifts.service';
 
 const team = {
   id: 1,
@@ -45,10 +44,6 @@ describe('WorkforceUsersController', () => {
     >
   >;
 
-  const shiftsService = {
-    hasShiftsForWorkforceUser: jest.fn(),
-  };
-
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -58,10 +53,6 @@ describe('WorkforceUsersController', () => {
       remove: jest.fn(),
     };
 
-    shiftsService.hasShiftsForWorkforceUser.mockResolvedValue(
-      false,
-    );
-
     const module: TestingModule =
       await Test.createTestingModule({
         controllers: [WorkforceUsersController],
@@ -69,10 +60,6 @@ describe('WorkforceUsersController', () => {
           {
             provide: WorkforceUsersService,
             useValue: service,
-          },
-          {
-            provide: ShiftsService,
-            useValue: shiftsService,
           },
         ],
       }).compile();
@@ -159,45 +146,42 @@ describe('WorkforceUsersController', () => {
   // ==========================================
 
   describe('personel silme (removeWorkforceUser) - B12', () => {
-    it('vardiyası olan personel silinemez, 409 döner', async () => {
+    // Vardiya → izin → son aktif üye kuralları serviste personel kilidi altında uygulanır;
+    // gerçek PostgreSQL ile workforce-user-delete.integration.spec.ts dosyasında test edilir.
+    it('personel yoksa 404 döner ve silmeye geçmez', async () => {
+      service.findOne.mockResolvedValue(null);
+
+      const error = await controller.remove(10).catch((e: unknown) => e);
+
+      expect((error as RpcException).getError()).toEqual({
+        statusCode: HttpStatus.NOT_FOUND,
+        message: 'Personel bulunamadı',
+      });
+      expect(service.remove).not.toHaveBeenCalled();
+    });
+
+    it('personel varsa silme işlemini servise devreder', async () => {
+      const user = makeUser();
+      service.findOne.mockResolvedValue(user);
+
+      await controller.remove(10);
+
+      expect(service.remove).toHaveBeenCalledWith(user);
+    });
+
+    it('servisin iş kuralı hatasını (409) olduğu gibi iletir', async () => {
       service.findOne.mockResolvedValue(makeUser());
+      service.remove.mockRejectedValue(new RpcException({
+        statusCode: HttpStatus.CONFLICT,
+        message: 'Vardiyası bulunan personel silinemez',
+      }));
 
-      shiftsService.hasShiftsForWorkforceUser.mockResolvedValue(
-        true,
-      );
-
-      const error = await controller
-        .remove(10)
-        .catch((e: unknown) => e);
-
-      expect(error).toBeInstanceOf(RpcException);
+      const error = await controller.remove(10).catch((e: unknown) => e);
 
       expect((error as RpcException).getError()).toEqual({
         statusCode: HttpStatus.CONFLICT,
         message: 'Vardiyası bulunan personel silinemez',
       });
-
-      expect(
-        shiftsService.hasShiftsForWorkforceUser,
-      ).toHaveBeenCalledWith(10);
-
-      expect(service.remove).not.toHaveBeenCalled();
-    });
-
-    it('vardiyası olmayan personelin silinmesine devam edilmeli', async () => {
-      service.findOne.mockResolvedValue(makeUser());
-
-      shiftsService.hasShiftsForWorkforceUser.mockResolvedValue(
-        false,
-      );
-
-      await controller.remove(10);
-
-      expect(
-        shiftsService.hasShiftsForWorkforceUser,
-      ).toHaveBeenCalledWith(10);
-
-      expect(service.remove).toHaveBeenCalled();
     });
   });
 });

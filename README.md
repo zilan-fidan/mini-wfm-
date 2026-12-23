@@ -319,6 +319,7 @@ Her personel **en fazla bir** ekipte olabilir; bir ekibin birden çok personeli 
 | Açık iş emri bulunan ekip pasife alınmak veya silinmek isteniyor | `409` |
 | Yalnızca kapalı (geçmiş) iş emri bulunan ekip silinmek isteniyor | `409`; ekip pasife alınabilir |
 | Açık iş emri bulunan ekibin son aktif personeli çıkarılmak, pasife alınmak veya silinmek isteniyor | `409` |
+| Vardiyası veya (herhangi bir durumda) izin kaydı bulunan personel silinmek isteniyor | `409`; kayıtlar korunur, personel pasife alınabilir. Öncelik: vardiya → izin → son aktif üye |
 
 Tüm hata cevapları `{ "statusCode": number, "message": string, "details"?: unknown }` biçimindedir ve arayüzde mesaj olarak gösterilir.
 
