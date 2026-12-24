@@ -75,51 +75,30 @@
   pointer-events: none;
 }
 
-.login-scene__vehicle,
+.login-scene__vehicles {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
 .login-scene__route-light {
   position: absolute;
-  translate: -50% -90%;
-  transform-origin: 50% 90%;
   animation: var(--route) var(--duration) var(--delay) linear infinite alternate;
 }
 
-.login-scene__vehicle {
-  z-index: 1;
-  width: clamp(40px, 10%, 106px);
-  filter: drop-shadow(0 5px 5px #100f33a8);
-}
-
-.login-scene__vehicle img {
-  display: block;
-  width: 100%;
-  transform-origin: 50% 90%;
-  animation: vehicle-turn calc(var(--duration) * 2) var(--delay) steps(1) infinite;
-}
-
-.login-scene__vehicle--upper,
 .login-scene__route-light--upper {
   --route: scene-upper-route;
   --duration: 7s;
-  --delay: -3s;
   left: 24%;
   top: 59%;
 }
 
-.login-scene__vehicle--upper {
-  width: clamp(34px, 8%, 83px);
-  animation-direction: normal;
-}
-
-.login-scene__vehicle--upper img {
-  rotate: 10deg;
-  animation: vehicle-pass var(--duration) var(--delay) linear infinite;
-}
-
-.login-scene__vehicle--lower,
 .login-scene__route-light--lower {
   --route: scene-lower-route;
   --duration: 10s;
-  --delay: -5s;
   left: 70%;
   top: 74%;
 }
@@ -155,14 +134,44 @@
   100% { left: 85%; top: 67.8%; rotate: -10deg; }
 }
 
-@keyframes vehicle-turn {
-  0% { transform: rotate(-5deg); }
-  50% { transform: scaleX(-1) rotate(-5deg); }
+/* Elektrik telleri: üzerinden turkuaz ışık akar */
+.login-scene__wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 2px #7ffcf2) drop-shadow(0 0 6px #2ee6dcb3);
 }
 
-@keyframes vehicle-pass {
-  0%, 100% { opacity: 0; }
-  12%, 88% { opacity: 1; }
+.login-scene__wires path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.login-scene__wire-base {
+  stroke: #5ef2e6;
+  stroke-width: 1.6;
+  opacity: 0.16;
+}
+
+.login-scene__wire-pulse {
+  --wire-delay: 0s;
+  stroke: #c9fffa;
+  stroke-width: 2.4;
+  stroke-dasharray: 9 191;
+  stroke-dashoffset: 10;
+  animation: wire-flow 4.2s var(--wire-delay) cubic-bezier(0.45, 0.1, 0.55, 0.9) infinite;
+}
+
+.login-scene__wire-pulse--late { --wire-delay: -2.1s; }
+.login-scene__wire--2 .login-scene__wire-pulse { --wire-delay: -1.2s; }
+.login-scene__wire--2 .login-scene__wire-pulse--late { --wire-delay: -3.3s; }
+
+@keyframes wire-flow {
+  0% { stroke-dashoffset: 10; }
+  75%, 100% { stroke-dashoffset: -100; }
 }
 
 .login-scene__pin {
@@ -361,7 +370,8 @@
   .login .login-scene *::after {
     animation: none;
   }
-  .login-scene__route-light {
+  .login-scene__route-light,
+  .login-scene__wire-pulse {
     display: none;
   }
 }
