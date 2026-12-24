@@ -23,7 +23,7 @@
 .login__showcase::after {
   content: '';
   position: absolute;
-  z-index: -1;
+  z-index: -2;
   inset: 0;
   pointer-events: none;
   background: linear-gradient(180deg, #171b3bcc, transparent 55%);
@@ -75,13 +75,289 @@
   pointer-events: none;
 }
 
-.login-scene__vehicles {
+.login-scene__layer {
   position: absolute;
   z-index: 1;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+
+/* ---------- İş emri döngüsü ---------- */
+.login-dispatch path,
+.login-dispatch circle {
+  fill: none;
+}
+
+.login-dispatch__route-base {
+  stroke: #5ef2e6;
+  stroke-width: 2;
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 100;
+}
+
+.login-dispatch__route {
+  stroke: #bafff9;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 6 9;
+  opacity: 0;
+  animation: route-march 0.9s linear infinite;
+}
+
+@keyframes route-march {
+  to { stroke-dashoffset: -15; }
+}
+
+.login-dispatch__trail {
+  stroke: #5ef2e6;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0 100;
+  filter: drop-shadow(0 0 4px #5ef2e6);
+}
+
+.login-dispatch__job {
+  --job: #ff6b8a;
+}
+.login-dispatch__job[data-phase='assigned'],
+.login-dispatch__job[data-phase='travel'],
+.login-dispatch__job[data-phase='work'] {
+  --job: #ffb547;
+}
+.login-dispatch__job[data-phase='done'] {
+  --job: #3ee6a8;
+}
+
+.login-dispatch .login-dispatch__core {
+  fill: var(--job);
+  stroke: #fff;
+  stroke-width: 2.5;
+  transition: fill 0.3s ease;
+}
+
+.login-dispatch .login-dispatch__track {
+  fill: #0f1440b3;
+  stroke: #ffffff26;
+  stroke-width: 4;
+}
+
+.login-dispatch__progress {
+  stroke: var(--job);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+.login-dispatch__ripple,
+.login-dispatch__burst {
+  stroke: var(--job);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.login-dispatch__ripple {
+  animation: job-ripple 1.6s ease-out infinite;
+}
+
+.login-dispatch__ripple--late {
+  animation-delay: -0.8s;
+}
+
+.login-dispatch__job[data-phase='work'] .login-dispatch__ripple,
+.login-dispatch__job[data-phase='done'] .login-dispatch__ripple {
+  display: none;
+}
+
+@keyframes job-ripple {
+  from { transform: scale(0.8); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+.login-dispatch__burst {
+  stroke-width: 3;
+  opacity: 0;
+}
+
+.login-dispatch__job[data-phase='done'] .login-dispatch__burst {
+  animation: job-burst 0.8s ease-out both;
+}
+
+@keyframes job-burst {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(3.2); opacity: 0; }
+}
+
+.login-dispatch__icon {
+  display: none;
+  stroke: #fff;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.login-dispatch .login-dispatch__icon--work {
+  fill: #fff;
+  stroke: none;
+}
+
+.login-dispatch__job:is([data-phase='new'], [data-phase='assigned'], [data-phase='travel']) .login-dispatch__icon--alert,
+.login-dispatch__job[data-phase='work'] .login-dispatch__icon--work,
+.login-dispatch__job[data-phase='done'] .login-dispatch__icon--done {
+  display: inline;
+}
+
+.login-dispatch__chip rect,
+.login-dispatch__team-tag rect {
+  fill: #11143ee6;
+  stroke-width: 1.5;
+}
+
+.login-dispatch__chip rect {
+  stroke: var(--job);
+  stroke-opacity: 0.7;
+}
+
+.login-dispatch__chip text,
+.login-dispatch__team-tag text {
+  font-size: 15px;
+  font-weight: 700;
+  fill: #fff;
+}
+
+.login-dispatch .login-dispatch__team-dot {
+  fill: #149e95;
+  stroke: #bafff9;
+  stroke-width: 2.5;
+}
+
+.login-dispatch .login-dispatch__team-halo {
+  fill: #5ef2e6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: team-halo 2s ease-out infinite;
+}
+
+@keyframes team-halo {
+  from { transform: scale(1); opacity: 0.5; }
+  to { transform: scale(2.2); opacity: 0; }
+}
+
+.login-dispatch .login-dispatch__team-glyph {
+  fill: #fff;
+}
+
+.login-dispatch__team-tag rect {
+  stroke: #5ef2e680;
+}
+
+.login-dispatch__team-tag text {
+  font-size: 13px;
+  fill: #bafff9;
+}
+
+/* ---------- Hat denetim dronu ---------- */
+.login-drone__body {
+  filter: drop-shadow(0 5px 4px #0b0c2a99);
+}
+
+.login-drone__arm {
+  fill: none;
+  stroke: #cfc9f5;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.login-drone__hull {
+  fill: #ece9ff;
+  stroke: #8f86dc;
+  stroke-width: 1.5;
+}
+
+.login-drone__lens {
+  fill: #1a1d4a;
+  stroke: #5ef2e6;
+  stroke-width: 1.6;
+}
+
+.login-drone__rotor {
+  fill: #f2f0ffcc;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rotor-spin 0.14s linear infinite alternate;
+}
+
+.login-drone__rotor--late {
+  animation-delay: -0.07s;
+}
+
+@keyframes rotor-spin {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0.25); }
+}
+
+.login-drone__nav {
+  animation: nav-blink 1.4s steps(1) infinite;
+}
+
+.login-drone__nav--port { fill: #ff5d73; }
+.login-drone__nav--starboard { fill: #4dffa6; animation-delay: -0.7s; }
+
+@keyframes nav-blink {
+  0%, 60% { opacity: 1; }
+  61%, 100% { opacity: 0.2; }
+}
+
+.login-drone__cone {
+  mix-blend-mode: screen;
+}
+
+.login-drone__scanline {
+  fill: #bafff9;
+  animation: scan-sweep 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes scan-sweep {
+  from { transform: translateY(12px); opacity: 1; }
+  to { transform: translateY(44px); opacity: 0.4; }
+}
+
+.login-drone__check {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.login-drone__check.is-visible {
+  opacity: 1;
+}
+
+.login-drone__check-ring {
+  fill: none;
+  stroke: #5ef2e6;
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.login-drone__check.is-visible .login-drone__check-ring {
+  animation: job-burst 1s ease-out both;
+}
+
+.login-drone__check-dot {
+  fill: #13a89e;
+  stroke: #bafff9;
+  stroke-width: 1.5;
+}
+
+.login-drone__check path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .login-scene__route-light {
@@ -134,6 +410,229 @@
   100% { left: 85%; top: 67.8%; rotate: -10deg; }
 }
 
+/* ---------- Gökyüzü: aurora, yıldızlar, kayan yıldız ---------- */
+.login-sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 62%;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, #000 55%, transparent);
+}
+
+.login-sky__aurora {
+  position: absolute;
+  inset: -30% -20% 10%;
+  background:
+    radial-gradient(40% 35% at 28% 55%, #5ef2e62e, transparent 70%),
+    radial-gradient(45% 40% at 72% 38%, #9b7bff40, transparent 70%),
+    radial-gradient(30% 30% at 52% 70%, #ff7ad91a, transparent 70%);
+  mix-blend-mode: screen;
+  translate: calc(var(--px, 0) * -26px) calc(var(--py, 0) * -14px);
+  transition: translate 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: aurora-drift 18s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift {
+  0% { transform: translateX(-4%) scale(1); opacity: 0.7; }
+  50% { transform: translateX(3%) scale(1.08) rotate(2deg); opacity: 1; }
+  100% { transform: translateX(6%) scale(0.96) rotate(-2deg); opacity: 0.8; }
+}
+
+.login-sky__stars {
+  position: absolute;
+  inset: 0;
+  translate: calc(var(--px, 0) * -12px) calc(var(--py, 0) * -8px);
+  transition: translate 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.login-sky__stars span {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px 1px #c9c2ff99;
+  animation: star-twinkle var(--duration) var(--delay) ease-in-out infinite alternate;
+}
+
+.login-sky__stars span.is-bright {
+  box-shadow: 0 0 6px 2px #b4fff8b3, 0 0 14px 4px #7c6be855;
+}
+
+@keyframes star-twinkle {
+  from { opacity: 0.15; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1.15); }
+}
+
+.login-sky__shooting {
+  position: absolute;
+  top: 6%;
+  left: 78%;
+  width: 130px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #d9fffb);
+  filter: drop-shadow(0 0 4px #7ffcf2);
+  transform-origin: 0 50%;
+  opacity: 0;
+  animation: shooting-star 11s 2s ease-in infinite;
+}
+
+.login-sky__shooting--late {
+  top: 18%;
+  left: 46%;
+  width: 90px;
+  animation-delay: 7.5s;
+  animation-duration: 14s;
+}
+
+@keyframes shooting-star {
+  0% { transform: rotate(156deg) translateX(0); opacity: 0; }
+  1% { opacity: 1; }
+  7% { transform: rotate(156deg) translateX(420px); opacity: 0; }
+  100% { transform: rotate(156deg) translateX(420px); opacity: 0; }
+}
+
+/* ---------- Sahnedeki ışık kaynakları ---------- */
+.login-scene__glow,
+.login-scene__beacon,
+.login-scene__bolt,
+.login-scene__spark {
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.login-scene__glow {
+  --c: #ffb45a66;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--c), transparent);
+  mix-blend-mode: screen;
+  animation: glow-breathe var(--d, 4s) var(--delay, 0s) ease-in-out infinite alternate;
+}
+
+.login-scene__glow--warehouse { left: 22.2%; top: 77.8%; width: 21%; height: 11%; }
+.login-scene__glow--warehouse-far {
+  --c: #ffc06a55;
+  --delay: -1.6s;
+  --d: 5s;
+  left: 53.1%;
+  top: 50.4%;
+  width: 22%;
+  height: 5.5%;
+}
+.login-scene__glow--door { --c: #4ff5d470; --d: 3s; left: 5.1%; top: 79.2%; width: 7%; height: 8%; }
+.login-scene__glow--headlight {
+  --c: #fff1c2c0;
+  --d: 2.4s;
+  left: 87.8%;
+  top: 62.3%;
+  width: 3.6%;
+  height: 2.6%;
+}
+.login-scene__glow--headlight-2 { --delay: -0.6s; left: 90.6%; top: 62%; }
+
+@keyframes glow-breathe {
+  from { opacity: 0.35; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1.06); }
+}
+
+/* Kamyon tepe lambası */
+.login-scene__beacon {
+  left: 88.6%;
+  top: 58.6%;
+  width: 0.75%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffcf7a;
+  box-shadow: 0 0 6px 3px #ffa23ccc, 0 0 18px 8px #ff8a1f55;
+  animation: beacon-blink 1.3s steps(1) infinite;
+}
+
+@keyframes beacon-blink {
+  0%, 18%, 36% { opacity: 1; }
+  9%, 27%, 45%, 100% { opacity: 0.15; }
+}
+
+/* Trafo: arada bir enerji çakması */
+.login-scene__bolt {
+  left: 82%;
+  top: 81%;
+  width: 9%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #7ffcf2aa, #2ee6dc33 55%, transparent);
+  mix-blend-mode: screen;
+  animation: bolt-flash 4.2s ease-out infinite;
+}
+
+@keyframes bolt-flash {
+  0%, 62%, 100% { opacity: 0.25; transform: scale(0.85); }
+  66% { opacity: 1; transform: scale(1.1); }
+  70% { opacity: 0.4; }
+  74% { opacity: 0.95; transform: scale(1.05); }
+  84% { opacity: 0.3; transform: scale(0.9); }
+}
+
+/* Sepetteki işçinin kaynak kıvılcımları */
+.login-scene__spark {
+  left: 92.4%;
+  top: 46.3%;
+  width: 0;
+  height: 0;
+}
+
+.login-scene__spark::before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fffbe8, #ffc46b99 45%, transparent);
+  animation: spark-core 0.9s steps(4) infinite;
+}
+
+.login-scene__spark i {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #fff4c4;
+  box-shadow: 0 0 4px 1px #ffb347;
+  animation: spark-fly 1.5s calc(var(--i) * -0.19s) cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+
+@keyframes spark-core {
+  0% { opacity: 1; scale: 1; }
+  25% { opacity: 0.5; scale: 0.7; }
+  50% { opacity: 0.9; scale: 1.3; }
+  75% { opacity: 0.4; scale: 0.8; }
+}
+
+@keyframes spark-fly {
+  0% { transform: translate(0, 0); opacity: 1; }
+  40% { transform: translate(var(--dx), calc(var(--dy) + 4px)); opacity: 0.8; }
+  55%, 100% { transform: translate(calc(var(--dx) * 1.1), calc(var(--dy) + 14px)); opacity: 0; }
+}
+
+.login__clock-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  color: #5ef2e6;
+  animation: live-ring 1.8s ease-out infinite;
+}
+
+@keyframes live-ring {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(3); opacity: 0; }
+}
+
 /* Elektrik telleri: üzerinden turkuaz ışık akar */
 .login-scene__wires {
   position: absolute;
@@ -162,12 +661,12 @@
   stroke-width: 2.4;
   stroke-dasharray: 9 191;
   stroke-dashoffset: 10;
-  animation: wire-flow 4.2s var(--wire-delay) cubic-bezier(0.45, 0.1, 0.55, 0.9) infinite;
+  animation: wire-flow 7.6s var(--wire-delay) cubic-bezier(0.45, 0.1, 0.55, 0.9) infinite;
 }
 
-.login-scene__wire-pulse--late { --wire-delay: -2.1s; }
-.login-scene__wire--2 .login-scene__wire-pulse { --wire-delay: -1.2s; }
-.login-scene__wire--2 .login-scene__wire-pulse--late { --wire-delay: -3.3s; }
+.login-scene__wire-pulse--late { --wire-delay: -3.8s; }
+.login-scene__wire--2 .login-scene__wire-pulse { --wire-delay: -2.2s; }
+.login-scene__wire--2 .login-scene__wire-pulse--late { --wire-delay: -6s; }
 
 @keyframes wire-flow {
   0% { stroke-dashoffset: 10; }
@@ -201,7 +700,7 @@
 
 .login-scene__pin--warehouse { left: 35%; top: 54.5%; }
 .login-scene__pin--depot { left: 31%; top: 85%; }
-.login-scene__pin--transformer { left: 88%; top: 78%; }
+.login-scene__pin--transformer { left: 83.3%; top: 90.1%; }
 
 .login-scene__pin--depot .anticon,
 .login-scene__pin--depot::after { animation-delay: -1s; }
@@ -219,16 +718,103 @@
 
 /* ---------- Sağ panel / form ---------- */
 .login__panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 48px 24px;
+  background-image: radial-gradient(#1c25410d 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+/* Yavaşça süzülen renk lekeleri */
+.login__panel::before,
+.login__panel::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 560px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.login__panel::before {
+  top: -220px;
+  right: -200px;
+  background: radial-gradient(closest-side, #7c6be838, transparent);
+  animation: blob-drift 17s ease-in-out infinite alternate;
+}
+
+.login__panel::after {
+  bottom: -240px;
+  left: -220px;
+  background: radial-gradient(closest-side, #2ec4b62e, transparent);
+  animation: blob-drift 21s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes blob-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-60px, 50px) scale(1.12); }
+  100% { transform: translate(40px, 90px) scale(0.94); }
 }
 
 .login__card {
   width: 100%;
   max-width: 460px;
-  animation: fade-up 0.7s 0.15s ease both;
+}
+
+/* Kart içeriği sırayla belirir */
+.login__mobile-brand,
+.login__clock,
+.login__title,
+.login__subtitle,
+.login__card .ant-form-item,
+.login__submit,
+.login__footnote {
+  animation: fade-up 0.6s var(--enter, 0.1s) cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.login__clock { --enter: 0.12s; }
+.login__title { --enter: 0.2s; }
+.login__subtitle { --enter: 0.28s; }
+.login__card .ant-form-item:nth-of-type(1) { --enter: 0.36s; }
+.login__card .ant-form-item:nth-of-type(2) { --enter: 0.44s; }
+.login__submit { --enter: 0.52s; }
+.login__footnote { --enter: 0.62s; }
+
+.login__clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 6px 12px 6px 10px;
+  border: 1px solid #e3e6f0;
+  border-radius: 999px;
+  background: #ffffffcc;
+  box-shadow: 0 6px 16px -10px #1c254166;
+  font-size: 13px;
+  color: #8a92a6;
+}
+
+.login__clock time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--navy);
+}
+
+.login__clock-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2ec4b6;
+}
+
+.login__clock-day::first-letter {
+  text-transform: uppercase;
 }
 
 .login__mobile-brand {
@@ -244,9 +830,23 @@
 .login__title {
   margin: 0 0 6px;
   font-size: clamp(28px, 2.1vw, 36px);
+  line-height: 1.15;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--navy);
+}
+
+.login__title span {
+  display: block;
+  background: linear-gradient(90deg, var(--lilac-login), #2ec4b6 50%, var(--lilac-login)) 0 / 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: title-shine 7s linear infinite;
+}
+
+@keyframes title-shine {
+  to { background-position: -200% 0; }
 }
 
 .login__subtitle {
@@ -295,19 +895,47 @@
   box-shadow: 0 0 0 4px rgba(110, 91, 239, 0.12);
 }
 
-.login__submit {
+.login__submit.ant-btn {
+  position: relative;
+  overflow: hidden;
   margin-top: 8px;
   height: 52px;
-  background: linear-gradient(90deg, #1c2541, #28355c);
+  background: linear-gradient(90deg, #1c2541, #3b3a8c, #1c2541) 0 0 / 220% 100%;
   box-shadow: 0 12px 24px -10px rgba(30, 35, 64, 0.55);
   transition:
-    transform 0.15s ease,
-    box-shadow 0.2s ease;
+    translate 0.15s ease,
+    box-shadow 0.2s ease,
+    background-position 0.6s ease;
 }
 
-.login__submit:not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow: 0 16px 28px -10px rgba(30, 35, 64, 0.65);
+/* Ara sıra üzerinden geçen parıltı */
+.login__submit.ant-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, #ffffff30 50%, transparent 65%);
+  translate: -110% 0;
+  pointer-events: none;
+  animation: btn-sheen 5.5s 1.8s ease-in-out infinite;
+}
+
+@keyframes btn-sheen {
+  0% { translate: -110% 0; }
+  28%, 100% { translate: 110% 0; }
+}
+
+.login__submit.ant-btn:not(:disabled):hover {
+  translate: 0 -1px;
+  background: linear-gradient(90deg, #1c2541, #3b3a8c, #1c2541) 100% 0 / 220% 100%;
+  box-shadow: 0 16px 30px -10px rgba(59, 58, 140, 0.6);
+}
+
+.login__submit .anticon {
+  transition: translate 0.25s ease;
+}
+
+.login__submit:not(:disabled):hover .anticon {
+  translate: 3px 0;
 }
 
 .login__footnote {
@@ -344,7 +972,10 @@
     background: linear-gradient(180deg, #171b3b66, transparent 28%);
   }
   .login__brand,
-  .login__pitch {
+  .login__pitch,
+  .login-sky,
+  .login-dispatch__chip,
+  .login-dispatch__team-tag {
     display: none;
   }
   .login__mobile-brand {
@@ -371,7 +1002,9 @@
     animation: none;
   }
   .login-scene__route-light,
-  .login-scene__wire-pulse {
+  .login-scene__wire-pulse,
+  .login-scene__spark,
+  .login-sky__shooting {
     display: none;
   }
 }
