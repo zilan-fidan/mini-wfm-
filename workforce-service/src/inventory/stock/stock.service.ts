@@ -72,10 +72,11 @@ export class StockService {
     return this.outbox.enqueue(manager, changes.map((draft) => ({ draft })));
   }
 
-  async list(warehouseId: number, { search, page = 1, limit = 20 }: { search?: string; page?: number; limit?: number }) {
+  async list(warehouseId: number, { search, hideZero, page = 1, limit = 20 }: { search?: string; hideZero?: boolean; page?: number; limit?: number }) {
     const query = this.db.getRepository(StockBalance).createQueryBuilder('stock')
       .innerJoin(Material, 'material', 'material.id = stock.materialId')
       .where('stock.warehouseId = :warehouseId', { warehouseId });
+    if (hideZero) query.andWhere('stock.quantity > 0');
     if (search?.trim()) {
       const pattern = '%' + search.trim().replace(/[\\%_]/g, '\\$&') + '%';
       query.andWhere('(material.code ILIKE :pattern OR material.name ILIKE :pattern)', { pattern });

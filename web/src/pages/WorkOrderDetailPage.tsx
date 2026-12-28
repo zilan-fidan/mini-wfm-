@@ -195,7 +195,7 @@ export default function WorkOrderDetailPage() {
                   />
                 )}
               </Card>
-              <WorkOrderInteractionTabs key={wo.id} workOrderId={wo.id} />
+              <WorkOrderInteractionTabs key={wo.id} order={wo} />
             </Col>
           </Row>
 

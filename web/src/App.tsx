@@ -1,7 +1,7 @@
 import { ConfigProvider } from 'antd';
 import trTR from 'antd/locale/tr_TR';
 import { useLayoutEffect, useState } from 'react';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useSearchParams } from 'react-router';
 import { GuestOnly, RequireAuth } from './auth/RequireAuth';
 import RequireRole from './auth/RequireRole';
 import MainLayout from './layouts/MainLayout';
@@ -10,6 +10,9 @@ import AccountsPage from './pages/AccountsPage';
 import DashboardPage from './pages/DashboardPage';
 import MapPage from './pages/MapPage';
 import InventoryPage from './pages/InventoryPage';
+import WarehouseDetailPage from './pages/WarehouseDetailPage';
+import MaterialDetailPage from './pages/MaterialDetailPage';
+import StockMovementsPage from './pages/StockMovementsPage';
 import LeavesPage from './pages/LeavesPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -26,6 +29,12 @@ import WorkforceUsersPage from './pages/WorkforceUsersPage';
 import { appTheme, invertedAppTheme } from './theme/theme';
 
 const COLOR_MODE_KEY = 'mini-wfm:color-mode';
+
+function InventoryEntry() {
+  const [params] = useSearchParams();
+  const section = params.get('tab') === 'materials' ? 'materials' : 'warehouses';
+  return <Navigate replace to={`/inventory/${section}`} />;
+}
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(() => {
@@ -61,7 +70,12 @@ export default function App() {
             <Route path="/work-orders/:id" element={<WorkOrderDetailPage />} />
             <Route path="/shifts" element={<ShiftsPage />} />
             <Route path="/leaves/:id?" element={<LeavesPage />} />
-            <Route path="/inventory" element={<InventoryPage />} />
+            <Route path="/inventory" element={<InventoryEntry />} />
+            <Route path="/inventory/warehouses" element={<InventoryPage key="warehouses" activeTab="warehouses" />} />
+            <Route path="/inventory/warehouses/:id" element={<WarehouseDetailPage />} />
+            <Route path="/inventory/materials" element={<InventoryPage key="materials" activeTab="materials" />} />
+            <Route path="/inventory/materials/:id" element={<MaterialDetailPage />} />
+            <Route path="/inventory/movements" element={<StockMovementsPage />} />
             <Route path="/teams" element={<TeamsPage />} />
             <Route path="/teams/:id" element={<TeamDetailPage />} />
             <Route path="/workforce-users" element={<WorkforceUsersPage />} />

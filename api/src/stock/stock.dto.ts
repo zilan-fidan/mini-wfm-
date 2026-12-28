@@ -68,6 +68,11 @@ export class WarehouseStockQuery extends PaginationDto {
   @IsString()
   @MaxLength(200)
   search?: string;
+
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  hideZero?: 'true' | 'false';
 }
 
 const movementTypes = ['IN', 'OUT', 'TRANSFER', 'CONSUME'];

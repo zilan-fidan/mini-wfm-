@@ -35,8 +35,8 @@ class StockController {
   }
 
   @Get('warehouses/:id/stock')
-  list(@Param('id', InventoryIdPipe) warehouseId: number, @Query() filters: WarehouseStockQuery) {
-    return this.client.send('stock.list', { warehouseId, ...filters });
+  list(@Param('id', InventoryIdPipe) warehouseId: number, @Query() { hideZero, ...filters }: WarehouseStockQuery) {
+    return this.client.send('stock.list', { warehouseId, ...filters, hideZero: hideZero === 'true' });
   }
 
   @Get('stock/movements')
