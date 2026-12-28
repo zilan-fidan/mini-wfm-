@@ -1,10 +1,11 @@
 import { Controller, Inject, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { Ctx, EventPattern, MessagePattern, Payload, RmqContext, Transport, type MicroserviceOptions } from '@nestjs/microservices';
+import { Ctx, EventPattern, MessagePattern, Payload, RmqContext, RpcException, Transport, type MicroserviceOptions } from '@nestjs/microservices';
 import neo4j from 'neo4j-driver';
 import { setTimeout as delay } from 'node:timers/promises';
 import { loadConfig } from './config';
 import { parseEvent, type GraphEvent } from './graph-event';
+import { InventoryQueries } from './inventory-queries';
 import { GraphProjection } from './graph-projection';
 
 const PROJECTION = 'INVENTORY_GRAPH_PROJECTION';
@@ -14,11 +15,26 @@ const QUARANTINE_QUEUE = 'INVENTORY_GRAPH_QUARANTINE_QUEUE';
 class InventoryGraphController {
   constructor(
     @Inject(PROJECTION) private readonly graph: GraphProjection,
+    private readonly queries: InventoryQueries,
     @Inject(QUARANTINE_QUEUE) private readonly quarantineQueue: string,
   ) {}
 
   @MessagePattern('inventoryGraph.counts')
   counts() { return this.graph.counts(); }
+
+  @MessagePattern('inventoryGraph.bom', Transport.TCP)
+  bom(@Payload() { id, quantity }: { id: number; quantity: number }) {
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000000000 || quantity !== Number(quantity.toFixed(6))) {
+      throw new RpcException({ statusCode: 400, message: 'Geçersiz BOM miktarı' });
+    }
+    return this.queries.bom(id, quantity);
+  }
+
+  @MessagePattern('inventoryGraph.impact', Transport.TCP)
+  impact(@Payload() { id }: { id: number }) { return this.queries.impact(id); }
+
+  @MessagePattern('inventoryGraph.materialSources', Transport.TCP)
+  materialSources(@Payload() { id }: { id: number }) { return this.queries.materialSources(id); }
 
   @EventPattern<string>('warehouseChanged', Transport.RMQ)
   warehouse(@Payload() data: unknown, @Ctx() context: RmqContext) { return this.apply('warehouseChanged', data, context); }
@@ -88,6 +104,7 @@ async function main() {
     controllers: [InventoryGraphController],
     providers: [
       { provide: PROJECTION, useValue: graph },
+      { provide: InventoryQueries, useValue: new InventoryQueries(driver) },
       { provide: QUARANTINE_QUEUE, useValue: `${config.GRAPH_RABBITMQ_QUEUE}.dead-letter` },
     ],
   })

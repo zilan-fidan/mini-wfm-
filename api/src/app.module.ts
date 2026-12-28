@@ -14,6 +14,7 @@ import { WorkforceUsersModule } from './workforce-users/workforce-users.module';
 import { AccountsModule } from './accounts/accounts.module';
 import { AuthModule } from './auth/auth.module';
 import { StockModule } from './stock/stock.module';
+import { InventoryGraphModule } from './inventory-graph/inventory-graph.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { ShiftsModule } from './shifts/shifts.module';
@@ -33,6 +34,7 @@ import { GeoModule } from './geo/geo.module';
     ShiftsModule,
     LeavesModule,
     InventoryModule,
+    InventoryGraphModule,
     StockModule,
     WorkOrdersModule,
 

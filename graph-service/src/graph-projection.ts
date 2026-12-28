@@ -9,6 +9,8 @@ const edgeTypes = {
   materialSubstitutesChanged: { from: 'Material', to: 'Material', type: 'CAN_BE_REPLACED_BY', listKey: 'substitutes' },
 } as const;
 
+const activeOrderStatuses = new Set(['OPEN', 'ASSIGNED', 'IN_PROGRESS']);
+
 const labelKeys = { Warehouse: 'warehouse', Material: 'material', Team: 'team', WorkOrder: 'workOrder' } as const;
 const constraints = [
   ['Warehouse', 'id'], ['Material', 'id'], ['Team', 'id'], ['WorkOrder', 'id'],
@@ -91,7 +93,8 @@ export class GraphProjection {
       return;
     }
 
-    const deleted = data.deleted === true;
+    const deleted = data.deleted === true ||
+      (kind === 'workOrderMaterialsChanged' && !activeOrderStatuses.has(String(data.status)));
     if (kind === 'warehouseChanged') {
       if (key.startsWith('team:')) {
         await this.node(tx, 'Team', Number(data.id), { name: data.name ?? null }, deleted);
@@ -111,10 +114,11 @@ export class GraphProjection {
       await this.edge(tx, 'Warehouse', 'Material', 'HOLDS', Number(data.warehouseId), Number(data.materialId),
         { qty: data.quantity, version: neo4j.int(Number(data.version)) }, deleted || Number(data.quantity) === 0);
     } else if (kind === 'workOrderMaterialsChanged') {
-      const closed = deleted || data.status !== 'OPEN';
-      await this.node(tx, 'WorkOrder', Number(data.id), { code: data.code ?? null }, closed);
-      if (!closed) {
-        await tx.run('MATCH (:WorkOrder {id: $id})-[r:NEEDS]->() DELETE r', { id: neo4j.int(Number(data.id)) });
+      const id = Number(data.id);
+      await this.node(tx, 'WorkOrder', id, { code: data.code ?? null, status: data.status ?? null }, deleted);
+      if (!deleted) {
+        await tx.run('MATCH (:WorkOrder {id: $id})-[r:NEEDS|ASSIGNED_TO]->() DELETE r', { id: neo4j.int(id) });
+        if (data.teamId != null) await this.edge(tx, 'WorkOrder', 'Team', 'ASSIGNED_TO', id, Number(data.teamId), {}, false, true);
         for (const line of (data.materials ?? []) as { materialId: number; quantity: number }[]) {
           await this.edge(tx, 'WorkOrder', 'Material', 'NEEDS', Number(data.id), line.materialId, { qty: line.quantity }, false, true);
         }
@@ -143,7 +147,7 @@ export class GraphProjection {
       MERGE (r:GraphRevision {key: $key})
       SET r.revision = $revision, r.stockVersion = $version, r.deleted = $deleted
     `, { key, revision, version: kind === 'stockChanged' ? Number(data.version) : null,
-      deleted: deleted || (kind === 'workOrderMaterialsChanged' && data.status !== 'OPEN') });
+      deleted });
   }
 
   private async node(tx: ManagedTransaction, label: Label, id: number, props: object, deleted: boolean) {
