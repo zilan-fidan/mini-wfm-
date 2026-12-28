@@ -95,6 +95,43 @@ describe('Bildirim idempotency (PostgreSQL entegrasyon)', () => {
     }
   });
 
+  it('süre doldu olayını talebe bağlı tek hesap bildirimi olarak kaydeder', async () => {
+    const event = {
+      eventId: randomUUID(), eventType: 'leaveExpired', leaveId: 29,
+      recipientAccountIds: [10003], body: 'İzin talebi karara bağlanmadan süresi doldu',
+    };
+    const controller = new NotificationEventsController(service);
+    await controller.onLeaveExpired(event, rmqContext().context);
+    await controller.onLeaveExpired(event, rmqContext().context);
+    expect(await db.getRepository(Notification).findBy({ eventId: event.eventId })).toEqual([
+      expect.objectContaining({
+        accountId: 10003, type: NotificationType.LEAVE_EXPIRED,
+        entityType: 'LEAVE_REQUEST', entityId: 29, body: event.body,
+      }),
+    ]);
+  });
+
+  it('izin olayını yalnızca hedef hesaplara, alıcı başına bir kez teslim eder', async () => {
+    const event = {
+      eventId: randomUUID(), eventType: 'leaveRequested', leaveId: 14,
+      recipientAccountIds: [10001, 10002], body: 'Yeni izin talebi: Ayşe Yılmaz, 3,5 iş günü',
+    };
+    const controller = new NotificationEventsController(service);
+    const first = rmqContext();
+    const repeat = rmqContext();
+    await controller.onLeaveRequested(event, first.context);
+    await controller.onLeaveRequested(event, repeat.context);
+    expect(first.channel.ack).toHaveBeenCalledTimes(1);
+    expect(repeat.channel.ack).toHaveBeenCalledTimes(1);
+    const rows = await db.getRepository(Notification).find({
+      where: { eventId: event.eventId }, order: { accountId: 'ASC' },
+    });
+    expect(rows).toEqual([10001, 10002].map((accountId) => expect.objectContaining({
+      accountId, workforceUserId: null, type: NotificationType.LEAVE_REQUESTED,
+      entityType: 'LEAVE_REQUEST', entityId: event.leaveId, body: event.body,
+    })));
+  });
+
   it('yorum olayı tekrar teslim edilse de yalnızca iş emrinin sahibine bir hesap bildirimi oluşturur', async () => {
     const event = commentedEvent(5);
     const controller = new NotificationEventsController(service);

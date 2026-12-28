@@ -12,6 +12,7 @@ import { CorrelationModule } from './common/correlation/correlation.module';
 import { RpcLoggingInterceptor } from './common/correlation/rpc-logging.interceptor';
 import { AccountsModule } from './account/accounts.module';
 import { ShiftsModule } from './shifts/shifts.module';
+import { LeavesModule } from './leaves/leaves.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
 import { DashboardSummaryModule } from './dashboard/dashboard-summary.module';
@@ -32,6 +33,7 @@ import { LocationQueryLogger } from './common/geo/location-query.logger';
     ScheduleModule.forRoot(),
     AccountsModule,
     ShiftsModule,
+    LeavesModule,
     WorkOrdersModule,
     ReportsModule,
     TypeOrmModule.forRootAsync({

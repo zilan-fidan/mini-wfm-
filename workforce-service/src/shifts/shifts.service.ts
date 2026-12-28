@@ -1,3 +1,4 @@
+import { approvedLeaves, assertNoApprovedLeave } from '../leaves/leave-overlap';
 // Varlıklar (entity) ve yardımcı fonksiyonlar
 import { Team } from '../teams/entities/team.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
@@ -92,6 +93,8 @@ export class ShiftsService {
       if (members.length === 0) {
         throw new RpcException({ statusCode: 409, message: 'Ekibin aktif üyesi yok' });
       }
+
+      assertNoApprovedLeave(await approvedLeaves(manager, members.map(({ id }) => id), startAt, endAt), startAt, endAt);
 
       // Üyelerden hangilerinin bu aralıkta zaten vardiyası var, tek sorguda tespit edilir.
       const overlaps = await shiftRepository.createQueryBuilder('shift')
@@ -196,14 +199,16 @@ export class ShiftsService {
   async createShift(data: Partial<Shift>): Promise<Shift> {
     return this.shiftRepository.manager.transaction('READ COMMITTED', async (manager) => {
       // Personel kilitlenir, aktif olduğu ve tarih aralığının geçerli olduğu doğrulanır.
-      const person = await this.lockPeople(manager, [data.workforceUserId!]);
-      this.requireActivePerson(person, data.workforceUserId!);
-      validateShiftPeriod(data.startAt!, data.endAt!, { checkPast: true });
+      const { startAt, endAt, workforceUserId } = data as Shift;
+      const person = await this.lockPeople(manager, [workforceUserId]);
+      this.requireActivePerson(person, workforceUserId);
+      validateShiftPeriod(startAt, endAt, { checkPast: true });
 
       // Çakışma yoksa vardiya kaydedilir.
       const repository = manager.getRepository(Shift);
-      await this.assertNoOverlap(repository, data.workforceUserId!, data.startAt!, data.endAt!);
-      await this.assertWorkRules(repository, data.workforceUserId!, data.startAt!, data.endAt!);
+      assertNoApprovedLeave(await approvedLeaves(manager, [workforceUserId], startAt, endAt), startAt, endAt);
+      await this.assertNoOverlap(repository, workforceUserId, startAt, endAt);
+      await this.assertWorkRules(repository, workforceUserId, startAt, endAt);
       return repository.save(repository.create(data));
     });
   }
@@ -241,6 +246,7 @@ export class ShiftsService {
       const startAt = data.startAt ?? current.startAt;
       const endAt = data.endAt ?? current.endAt;
       validateShiftPeriod(startAt, endAt, { checkPast: true });
+      assertNoApprovedLeave(await approvedLeaves(manager, [workforceUserId], startAt, endAt), startAt, endAt);
       await this.assertNoOverlap(repository, workforceUserId, startAt, endAt, current.id);
       // Eski hal sorguda hariç tutulur; id de verilir ki checkWorkRules da onu eleyebilsin.
       await this.assertWorkRules(repository, workforceUserId, startAt, endAt, current.id);

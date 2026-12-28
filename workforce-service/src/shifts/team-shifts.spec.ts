@@ -23,7 +23,9 @@ describe('Ekibe vardiya oluşturma', () => {
     overlapsQuery.getMany.mockResolvedValue([]);
     teamRepo = { findOne: jest.fn().mockResolvedValue({ id: 1, isActive: true }) };
     shiftsRepo = { createQueryBuilder: jest.fn(() => overlapsQuery), create: jest.fn((data) => data), save: jest.fn(async (rows) => rows) };
-    const manager = { getRepository: jest.fn((entity) => {
+    const manager = {
+      findBy: jest.fn().mockResolvedValue([]),
+      getRepository: jest.fn((entity) => {
       if (entity === Team) return teamRepo;
       if (entity === WorkforceUser) return { createQueryBuilder: () => membersQuery };
       if (entity === Shift) return shiftsRepo;

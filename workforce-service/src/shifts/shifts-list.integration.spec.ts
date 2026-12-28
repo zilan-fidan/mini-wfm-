@@ -1,3 +1,4 @@
+import { LeaveRequest } from '../leaves/leave-request.entity';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { Shift } from './entities/shift.entity';
@@ -19,7 +20,7 @@ describe('Takvim vardiya listesi (PostgreSQL entegrasyon)', () => {
   const to = '2026-11-14T00:00:00+03:00';
 
   beforeAll(async () => {
-    const entities = [Shift, WorkforceUser, Team, Account];
+    const entities = [LeaveRequest, Shift, WorkforceUser, Team, Account];
     const tables = getMetadataArgsStorage().tables.filter((table) => entities.includes(table.target as typeof Shift));
     const originalSchemas = tables.map((table) => table.schema);
     tables.forEach((table) => { table.schema = schema; });

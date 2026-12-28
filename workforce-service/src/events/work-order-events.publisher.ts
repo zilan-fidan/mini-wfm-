@@ -1,3 +1,4 @@
+import type { LeaveEvent } from './leave-events';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientProxy, RmqRecordBuilder } from '@nestjs/microservices';
 import { lastValueFrom, timeout } from 'rxjs';
@@ -36,10 +37,10 @@ export class WorkOrderEventsPublisher {
     @Inject(EVENT_PUBLISH_TIMEOUT_MS) private readonly publishTimeoutMs: number,
   ) {}
 
-  async publishOne(event: WorkOrderEvent): Promise<boolean> {
+  async publishOne(event: WorkOrderEvent | LeaveEvent): Promise<boolean> {
     const label =
       `${event.eventType} eventId=${event.eventId} ` +
-      `correlationId=${event.correlationId ?? '-'} workOrderId=${event.workOrder.id}`;
+      `correlationId=${event.correlationId ?? '-'} ${'workOrder' in event ? `workOrderId=${event.workOrder.id}` : `leaveId=${event.leaveId}`}`;
 
     try {
       const options = {

@@ -1,3 +1,4 @@
+import { LeaveRequest } from '../leaves/leave-request.entity';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { AccountRole } from '../account/entities/account-role.enum';
@@ -12,7 +13,7 @@ import { DashboardSummaryService } from './dashboard-summary.service';
 
 describe('Ana sayfa özeti (PostgreSQL)', () => {
   const schema = `dashboard_test_${process.pid}_${Date.now()}`;
-  const entities = [Account, Shift, Team, WorkOrderStatusHistory, WorkOrder, WorkforceUser];
+  const entities = [LeaveRequest, Account, Shift, Team, WorkOrderStatusHistory, WorkOrder, WorkforceUser];
   const now = new Date('2026-12-15T14:00:00+03:00');
   let db: DataSource;
   let service: DashboardSummaryService;
@@ -73,6 +74,12 @@ describe('Ana sayfa özeti (PostgreSQL)', () => {
         firstname: 'Örnek', lastname: 'Personel', registrationNumber: `D-${index}`, isActive,
       })),
     );
+    const leaveFields = { type: 'ANNUAL' as const, workdays: 1, createdById: account.id };
+    await db.getRepository(LeaveRequest).save([
+      { ...leaveFields, workforceUserId: third.id, status: 'APPROVED', startDate: '2026-12-15', endDate: '2026-12-15' },
+      { ...leaveFields, workforceUserId: first.id, status: 'PENDING', startDate: '2026-12-16', endDate: '2026-12-16' },
+      { ...leaveFields, workforceUserId: second.id, status: 'REJECTED', startDate: '2026-12-15', endDate: '2026-12-15' },
+    ]);
     await db.getRepository(Shift).save([
       [first.id, '2026-12-14T23:00:00+03:00', '2026-12-15T02:00:00+03:00'],
       [first.id, '2026-12-15T09:00:00+03:00', '2026-12-15T13:00:00+03:00'],
@@ -103,8 +110,8 @@ describe('Ana sayfa özeti (PostgreSQL)', () => {
       openWorkOrders: 3,
       overdueWorkOrders: 2,
       completedToday: 1,
-      pendingLeaves: 0,
-      onLeaveToday: 0,
+      pendingLeaves: 1,
+      onLeaveToday: 1,
       generatedAt: now.toISOString(),
     });
     expect(summary.last7Days).toEqual([
@@ -135,7 +142,7 @@ describe('Ana sayfa özeti (PostgreSQL)', () => {
         { teamId: emptyTeam.id, teamName: emptyTeam.name, openWorkOrders: 0, overdueWorkOrders: 0 },
       ]);
       const queryCount = logQuery.mock.calls.length;
-      expect(queryCount).toBe(6);
+      expect(queryCount).toBe(7);
 
       await db.getRepository(Team).save({ name: 'Yeni ekip' });
       logQuery.mockClear();

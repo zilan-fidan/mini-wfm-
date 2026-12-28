@@ -1,3 +1,4 @@
+import { parseLeaveEvent, type LeaveNotificationEvent } from '../common/events/leave-events';
 import { Controller, Logger } from '@nestjs/common';
 import { Ctx, EventPattern, Payload, RmqContext, Transport } from '@nestjs/microservices';
 import { safeCorrelationId } from '../common/correlation/correlation-id';
@@ -22,6 +23,27 @@ export class NotificationEventsController {
   private readonly logger = new Logger(NotificationEventsController.name);
 
   constructor(private readonly notificationsService: NotificationsService) {}
+
+  @EventPattern<string>('leaveRequested', Transport.RMQ)
+  onLeaveRequested(@Payload() data: unknown, @Ctx() context: RmqContext) {
+    return this.handleLeave('leaveRequested', data, context);
+  }
+
+  @EventPattern<string>('leaveDecided', Transport.RMQ)
+  onLeaveDecided(@Payload() data: unknown, @Ctx() context: RmqContext) {
+    return this.handleLeave('leaveDecided', data, context);
+  }
+
+  @EventPattern<string>('leaveExpired', Transport.RMQ)
+  onLeaveExpired(@Payload() data: unknown, @Ctx() context: RmqContext) {
+    return this.handleLeave('leaveExpired', data, context);
+  }
+
+  private handleLeave(type: LeaveNotificationEvent['eventType'], data: unknown, context: RmqContext) {
+    return handleWithManualAck(context, this.logger, describe(type, data), async () => {
+      await this.notificationsService.createForLeave(parseLeaveEvent(data, type));
+    });
+  }
 
   @EventPattern<string>(WORK_ORDER_ASSIGNED, Transport.RMQ)
   onWorkOrderAssigned(@Payload() data: unknown, @Ctx() context: RmqContext) {

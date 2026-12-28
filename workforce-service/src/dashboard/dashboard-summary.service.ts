@@ -1,3 +1,4 @@
+import { LeaveRequest } from '../leaves/leave-request.entity';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Shift } from '../shifts/entities/shift.entity';
@@ -33,7 +34,7 @@ export class DashboardSummaryService {
     const tomorrow = dates[7];
     const orderParams = { now, openStatuses: OPEN_WORK_ORDER_STATUSES };
 
-    const [orders, opened, completed, onShift, activeTotal, byTeam] = await Promise.all([
+    const [orders, opened, completed, onShift, activeTotal, byTeam, leaveCounts] = await Promise.all([
       this.dataSource.getRepository(WorkOrder).createQueryBuilder('wo')
         .select('COUNT(*)::int', 'openWorkOrders')
         .addSelect('COUNT(*) FILTER (WHERE wo.dueAt < :now)::int', 'overdueWorkOrders')
@@ -69,6 +70,14 @@ export class DashboardSummaryService {
         .orderBy('"openWorkOrders"', 'DESC')
         .addOrderBy('team.id', 'ASC')
         .getRawMany<DashboardSummary['byTeam'][number]>(),
+      this.dataSource.getRepository(LeaveRequest).createQueryBuilder('lr')
+        .select("COUNT(*) FILTER (WHERE lr.status = 'PENDING')::int", 'pendingLeaves')
+        .addSelect(`COUNT(DISTINCT lr.workforceUserId) FILTER (
+          WHERE lr.status = 'APPROVED' AND lr.startDate <= :today AND lr.endDate >= :today
+        )::int`, 'onLeaveToday')
+        .where("lr.status IN ('PENDING', 'APPROVED')")
+        .setParameter('today', today)
+        .getRawOne<Pick<DashboardSummary, 'pendingLeaves' | 'onLeaveToday'>>(),
     ]);
 
     const openedByDate = new Map(opened.map(({ date, count }) => [date, count]));
@@ -79,8 +88,8 @@ export class DashboardSummaryService {
       overdueWorkOrders: orders?.overdueWorkOrders ?? 0,
       completedToday: completedByDate.get(today) ?? 0,
       staffOnShiftToday: { onShift: onShift?.count ?? 0, activeTotal },
-      pendingLeaves: 0,
-      onLeaveToday: 0,
+      pendingLeaves: leaveCounts?.pendingLeaves ?? 0,
+      onLeaveToday: leaveCounts?.onLeaveToday ?? 0,
       last7Days: dates.slice(0, 7).map((date) => ({
         date,
         opened: openedByDate.get(date) ?? 0,

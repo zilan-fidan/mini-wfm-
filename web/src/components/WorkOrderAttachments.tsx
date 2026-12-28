@@ -1,17 +1,24 @@
-import { DeleteOutlined, DownloadOutlined, FileOutlined, UploadOutlined } from '@ant-design/icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Flex, List, Popconfirm, Typography } from 'antd';
+import { DeleteOutlined, DownloadOutlined, InboxOutlined } from '@ant-design/icons';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Alert, Button, Flex, List, Popconfirm, Progress, Typography, Upload, type UploadProps } from 'antd';
 import { useRef, useState } from 'react';
 import { extractErrorMessage } from '../api/http';
 import {
-  deleteWorkOrderAttachment, downloadWorkOrderAttachment, listWorkOrderAttachments, uploadWorkOrderAttachment,
+  deleteWorkOrderAttachment, downloadWorkOrderAttachment, uploadWorkOrderAttachment,
 } from '../api/work-order-attachments.api';
 import { useAuth } from '../auth/AuthContext';
+import { useWorkOrderAttachments, workOrderAttachmentKey } from '../hooks/useWorkOrderInteractions';
 import type { WorkOrderAttachment } from '../types/work-order';
 import { formatDateTime } from '../utils/date';
+import WorkOrderAttachmentPreview from './WorkOrderAttachmentPreview';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_FILES = 10;
+const FILE_SIGNATURES = [
+  [0xff, 0xd8, 0xff],
+  [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  [0x25, 0x50, 0x44, 0x46],
+];
 const numberFormat = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 
 function formatFileSize(bytes: number) {
@@ -20,22 +27,25 @@ function formatFileSize(bytes: number) {
   return `${numberFormat.format(bytes / (1024 * 1024))} MB`;
 }
 
-export default function WorkOrderAttachments({ workOrderId }: { workOrderId: number }) {
-  const { user, canPlan, canManage } = useAuth();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const queryClient = useQueryClient();
-  const queryKey = ['work-orders', 'attachments', workOrderId];
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => listWorkOrderAttachments(workOrderId, signal),
-  });
+type Props = {
+  workOrderId: number;
+  query: ReturnType<typeof useWorkOrderAttachments>;
+};
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey });
+export default function WorkOrderAttachments({ workOrderId, query }: Props) {
+  const { user, canPlan, canManage } = useAuth();
+  const checkingFile = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const queryClient = useQueryClient();
+  const { data, isPending, isError, refetch } = query;
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: workOrderAttachmentKey(workOrderId) });
   const upload = useMutation({
-    mutationFn: (file: File) => uploadWorkOrderAttachment(workOrderId, file),
+    mutationFn: (file: File) => uploadWorkOrderAttachment(workOrderId, file, setProgress),
     onSuccess: refresh,
     onError: (failure) => setError(extractErrorMessage(failure)),
+    onSettled: () => { checkingFile.current = false; },
   });
   const remove = useMutation({
     mutationFn: (attachmentId: number) => deleteWorkOrderAttachment(workOrderId, attachmentId),
@@ -60,118 +70,131 @@ export default function WorkOrderAttachments({ workOrderId }: { workOrderId: num
   const full = (data?.length ?? 0) >= MAX_FILES;
   const busy = upload.isPending || remove.isPending || download.isPending;
 
-  function selectFile(file: File) {
+  const beforeUpload: NonNullable<UploadProps['beforeUpload']> = async (file) => {
+    if (busy || full || checkingFile.current) return Upload.LIST_IGNORE;
     setError(null);
     if (file.size > MAX_FILE_SIZE) {
       setError('Dosya en fazla 5 MB olabilir');
-      return;
+      return Upload.LIST_IGNORE;
     }
-    upload.mutate(file);
-  }
+
+    checkingFile.current = true;
+    try {
+      const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      if (FILE_SIGNATURES.some((signature) => signature.every((byte, index) => bytes[index] === byte))) {
+        return true;
+      }
+      setError('Desteklenmeyen dosya türü. JPEG, PNG veya PDF seçin.');
+    } catch {
+      setError('Dosya okunamadı. Tekrar seçin.');
+    }
+    checkingFile.current = false;
+    return Upload.LIST_IGNORE;
+  };
+
+  const customRequest: NonNullable<UploadProps['customRequest']> = ({ file, onSuccess, onError }) => {
+    setProgress(0);
+    upload.mutate(file as File, {
+      onSuccess: (item) => onSuccess?.(item),
+      onError: (failure) => onError?.(failure),
+    });
+  };
 
   return (
-    <Card
-      className="page-card"
-      title="Dosya Ekleri"
-      style={{ marginBlock: 20 }}
-      extra={canPlan && (
+    <Flex vertical gap={12}>
+      {canPlan && (
         <>
-          <input
-            ref={inputRef}
-            type="file"
-            hidden
-            accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file) selectFile(file);
-            }}
-          />
-          <Button
-            icon={<UploadOutlined />}
-            loading={upload.isPending}
+          <Upload.Dragger
+            name="file"
+            multiple={false}
+            showUploadList={false}
             disabled={busy || full}
-            onClick={() => inputRef.current?.click()}
+            beforeUpload={beforeUpload}
+            customRequest={customRequest}
           >
-            Dosya yükle
-          </Button>
+            <p className="ant-upload-drag-icon"><InboxOutlined /></p>
+            <p className="ant-upload-text">Dosyayı sürükleyin veya seçin</p>
+            <p className="ant-upload-hint">
+              {full ? 'Bir iş emrine en fazla 10 dosya eklenebilir.' : 'JPEG, PNG veya PDF · En fazla 5 MB'}
+            </p>
+          </Upload.Dragger>
+          {upload.isPending && (
+            <Flex vertical gap={4} role="status" aria-label="Dosya yükleme ilerlemesi">
+              <Typography.Text type="secondary">
+                {progress === 100 ? 'Dosya kaydediliyor…' : 'Dosya yükleniyor…'}
+              </Typography.Text>
+              <Progress percent={progress} status="active" />
+            </Flex>
+          )}
         </>
       )}
-    >
-      <Flex vertical gap={12}>
-        {canPlan && (
-          <Typography.Text type="secondary">
-            {full ? 'Bir iş emrine en fazla 10 dosya eklenebilir.' : 'JPEG, PNG veya PDF · Dosya başına en fazla 5 MB'}
-          </Typography.Text>
-        )}
-        {error && <Alert type="error" showIcon message={error} />}
-        {isError ? (
-          <Alert
-            type="error"
-            showIcon
-            message="Dosya ekleri yüklenemedi"
-            action={<Button size="small" onClick={() => void refetch()}>Yeniden dene</Button>}
-          />
-        ) : (
-          <List
-            loading={isPending}
-            dataSource={data ?? []}
-            locale={{ emptyText: 'Henüz dosya eki yok' }}
-            renderItem={(attachment) => (
-              <List.Item key={attachment.id}>
-                <Flex align="center" justify="space-between" gap={12} wrap style={{ width: '100%' }}>
-                  <Flex align="start" gap={10} style={{ minWidth: 0 }}>
-                    <FileOutlined aria-hidden />
-                    <Flex vertical style={{ minWidth: 0 }}>
-                      <Typography.Text strong style={{ overflowWrap: 'anywhere' }}>
-                        {attachment.originalName}
-                      </Typography.Text>
-                      <Typography.Text type="secondary">
-                        {formatFileSize(attachment.sizeBytes)} · {formatDateTime(attachment.createdAt)}
-                      </Typography.Text>
-                    </Flex>
-                  </Flex>
-                  <Flex gap={8} wrap>
-                    <Button
-                      size="small"
-                      icon={<DownloadOutlined />}
-                      disabled={busy}
-                      loading={download.isPending && download.variables?.id === attachment.id}
-                      onClick={() => {
-                        setError(null);
-                        download.mutate(attachment);
-                      }}
-                    >
-                      İndir
-                    </Button>
-                    {canPlan && (canManage || attachment.uploadedById === user?.id) && (
-                      <Popconfirm
-                        title="Dosya eki silinsin mi?"
-                        okText="Sil"
-                        cancelText="Vazgeç"
-                        onConfirm={() => {
-                          setError(null);
-                          return remove.mutateAsync(attachment.id).catch(() => undefined);
-                        }}
-                      >
-                        <Button
-                          size="small"
-                          icon={<DeleteOutlined />}
-                          danger
-                          disabled={busy}
-                          loading={remove.isPending && remove.variables === attachment.id}
-                        >
-                          Sil
-                        </Button>
-                      </Popconfirm>
-                    )}
+      {error && <Alert type="error" showIcon message={error} />}
+      {isError ? (
+        <Alert
+          type="error"
+          showIcon
+          message="Dosya ekleri yüklenemedi"
+          action={<Button size="small" onClick={() => void refetch()}>Yeniden dene</Button>}
+        />
+      ) : (
+        <List
+          loading={isPending}
+          dataSource={data ?? []}
+          locale={{ emptyText: 'Henüz dosya eki yok' }}
+          renderItem={(attachment) => (
+            <List.Item key={attachment.id}>
+              <Flex align="center" justify="space-between" gap={12} wrap style={{ width: '100%' }}>
+                <Flex align="start" gap={10} style={{ minWidth: 0 }}>
+                  <WorkOrderAttachmentPreview attachment={attachment} />
+                  <Flex vertical style={{ minWidth: 0 }}>
+                    <Typography.Text strong style={{ overflowWrap: 'anywhere' }}>
+                      {attachment.originalName}
+                    </Typography.Text>
+                    <Typography.Text type="secondary">
+                      {formatFileSize(attachment.sizeBytes)} · {formatDateTime(attachment.createdAt)}
+                    </Typography.Text>
                   </Flex>
                 </Flex>
-              </List.Item>
-            )}
-          />
-        )}
-      </Flex>
-    </Card>
+                <Flex gap={8} wrap>
+                  <Button
+                    size="small"
+                    icon={<DownloadOutlined />}
+                    disabled={busy}
+                    loading={download.isPending && download.variables?.id === attachment.id}
+                    onClick={() => {
+                      setError(null);
+                      download.mutate(attachment);
+                    }}
+                  >
+                    İndir
+                  </Button>
+                  {canPlan && (canManage || attachment.uploadedById === user?.id) && (
+                    <Popconfirm
+                      title="Dosya eki silinsin mi?"
+                      okText="Sil"
+                      cancelText="Vazgeç"
+                      onConfirm={() => {
+                        setError(null);
+                        return remove.mutateAsync(attachment.id).catch(() => undefined);
+                      }}
+                    >
+                      <Button
+                        size="small"
+                        icon={<DeleteOutlined />}
+                        danger
+                        disabled={busy}
+                        loading={remove.isPending && remove.variables === attachment.id}
+                      >
+                        Sil
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </Flex>
+              </Flex>
+            </List.Item>
+          )}
+        />
+      )}
+    </Flex>
   );
 }

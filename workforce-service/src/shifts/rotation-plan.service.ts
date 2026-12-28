@@ -1,3 +1,4 @@
+import { approvedLeaves, shiftDates } from '../leaves/leave-overlap';
 import { Injectable } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -135,7 +136,12 @@ export class RotationPlanService {
       .addOrderBy('shift.id', 'ASC')
       .getMany();
 
-    return { team, plan: buildRotationPlan(members, existing, request, DEFAULT_ROTATION_OPTIONS) };
+    const leaves = await approvedLeaves(manager, members.map(({ id }) => id), new Date(start), new Date(end));
+    const plan = buildRotationPlan(members, existing, request, DEFAULT_ROTATION_OPTIONS, (id, interval) => {
+      const { startDate, endDate } = shiftDates(interval.startAt, interval.endAt);
+      return leaves.some((leave) => leave.workforceUserId === id && leave.startDate <= endDate && leave.endDate >= startDate);
+    });
+    return { team, plan };
   }
 
   /**

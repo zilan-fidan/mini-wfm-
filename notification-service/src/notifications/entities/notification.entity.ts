@@ -1,6 +1,9 @@
 import { Check, Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 export enum NotificationType {
+  LEAVE_REQUESTED = 'LEAVE_REQUESTED',
+  LEAVE_EXPIRED = 'LEAVE_EXPIRED',
+  LEAVE_DECIDED = 'LEAVE_DECIDED',
   WORK_ORDER_ASSIGNED = 'WORK_ORDER_ASSIGNED',
   WORK_ORDER_OVERDUE = 'WORK_ORDER_OVERDUE',
   WORK_ORDER_COMMENTED = 'WORK_ORDER_COMMENTED',
@@ -35,7 +38,7 @@ export class Notification {
   readAt: Date | null;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
-  entityType: 'WORK_ORDER' | null;
+  entityType: 'WORK_ORDER' | 'LEAVE_REQUEST' | null;
 
   @Column({ type: 'int', nullable: true })
   entityId: number | null;

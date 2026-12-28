@@ -7,6 +7,7 @@ import {
   DashboardOutlined,
   FileTextOutlined,
   EnvironmentOutlined,
+  ScheduleOutlined,
   MoonOutlined,
   SafetyOutlined,
   SunOutlined,
@@ -36,6 +37,7 @@ const NAV_GROUPS: { label: string; icon: ReactNode; items: NavItem[] }[] = [
       { key: '/work-orders', label: 'İş Emirleri', icon: <FileTextOutlined /> },
       { key: '/map', label: 'Harita', icon: <EnvironmentOutlined /> },
       { key: '/shifts', label: 'Vardiyalar', icon: <CalendarOutlined /> },
+      { key: '/leaves', label: 'İzinler', icon: <ScheduleOutlined /> },
     ],
   },
   {

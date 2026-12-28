@@ -1,3 +1,4 @@
+import type { LeaveNotificationEvent } from '../common/events/leave-events';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThan, Not, Repository } from 'typeorm';
@@ -75,6 +76,23 @@ export class NotificationsService {
         title: `${workOrder.code} gecikti`.slice(0, 200),
       })),
     ]);
+  }
+
+  createForLeave(event: LeaveNotificationEvent) {
+    const { type, title } = {
+      leaveRequested: { type: NotificationType.LEAVE_REQUESTED, title: 'Yeni izin talebi' },
+      leaveDecided: { type: NotificationType.LEAVE_DECIDED, title: 'İzin talebi kararı' },
+      leaveExpired: { type: NotificationType.LEAVE_EXPIRED, title: 'İzin talebinin süresi doldu' },
+    }[event.eventType];
+    return this.insertNotifications([...new Set(event.recipientAccountIds)].map((accountId) => ({
+      eventId: event.eventId,
+      accountId,
+      type,
+      title,
+      body: event.body,
+      entityType: 'LEAVE_REQUEST',
+      entityId: event.leaveId,
+    })));
   }
 
   // Tek INSERT ve alıcı başına tekillik kısıtı, eşzamanlı olay teslimlerinde de geçerlidir.

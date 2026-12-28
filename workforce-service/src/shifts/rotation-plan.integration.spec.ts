@@ -1,3 +1,4 @@
+import { LeaveRequest } from '../leaves/leave-request.entity';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { Shift } from './entities/shift.entity';
@@ -33,7 +34,7 @@ describe('Rotasyon planı (PostgreSQL entegrasyon)', () => {
     ({ teamId, startDate: '2099-11-02', days: 7, slots, apply });
 
   beforeAll(async () => {
-    const entities = [Shift, WorkforceUser, Team, Account];
+    const entities = [LeaveRequest, Shift, WorkforceUser, Team, Account];
     const tables = getMetadataArgsStorage().tables.filter((table) => entities.includes(table.target as typeof Shift));
     const originalSchemas = tables.map((table) => table.schema);
     tables.forEach((table) => { table.schema = schema; });

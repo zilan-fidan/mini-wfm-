@@ -43,6 +43,7 @@ describe('Rotasyon planı servisi', () => {
       save: jest.fn(async (rows: object[]) => rows.map((row, i) => ({ ...row, id: 100 + i }))),
     };
     const manager = {
+      findBy: jest.fn().mockResolvedValue([]),
       getRepository: jest.fn((entity) => {
         if (entity === Team) return teamRepo;
         if (entity === WorkforceUser) return { createQueryBuilder: () => membersQuery };
