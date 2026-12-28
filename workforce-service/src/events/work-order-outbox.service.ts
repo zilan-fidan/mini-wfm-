@@ -1,3 +1,4 @@
+import type { StockChangedDraft } from './stock-events';
 import type { LeaveEventDraft } from './leave-events';
 import { Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
@@ -25,7 +26,7 @@ export class WorkOrderOutbox {
 
   async enqueue(
     manager: EntityManager,
-    entries: { draft: WorkOrderEventDraft | LeaveEventDraft; eventId?: string }[],
+    entries: { draft: WorkOrderEventDraft | LeaveEventDraft | StockChangedDraft; eventId?: string }[],
   ): Promise<void> {
     if (!entries.length) return;
     const correlationId = this.correlationContext.getCorrelationId() ?? null;

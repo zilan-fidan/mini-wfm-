@@ -1,23 +1,33 @@
 import { DataSource, getMetadataArgsStorage, type QueryRunner } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { CorrelationContextService } from '../common/correlation/correlation-context.service';
+import { OutboxEvent } from '../events/outbox-event.entity';
+import { WorkOrderOutbox } from '../events/work-order-outbox.service';
+import type { WorkOrderEventsPublisher } from '../events/work-order-events.publisher';
+import { CreateWorkOrderOutbox1795600000000 } from '../migrations/CreateWorkOrderOutbox1795600000000';
+import { CreateStockMovements1797000000000 } from '../migrations/CreateStockMovements1797000000000';
 import { CreateInventoryDefinitions1796800000000 } from '../migrations/CreateInventoryDefinitions1796800000000';
 import { CreateInventoryStockBalance1796900000000 } from '../migrations/CreateInventoryStockBalance1796900000000';
 import { seedInventoryDemo } from '../seed/inventory-demo';
 import { Team } from '../teams/entities/team.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
 import { InventoryController } from './inventory.controller';
-import { Material, MaterialComponent, MaterialSubstitute, StockBalance, Warehouse, WarehouseLink } from './inventory.entity';
+import { Material, MaterialComponent, MaterialSubstitute, StockBalance, StockMovement, Warehouse, WarehouseLink } from './inventory.entity';
 import { InventoryService } from './inventory.service';
+import { StockController } from './stock/stock.controller';
+import { StockService } from './stock/stock.service';
 
 describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
   const schema = `inventory_test_${process.pid}_${Date.now()}`;
   const migration = new CreateInventoryDefinitions1796800000000();
   let db: DataSource;
   let inventory: InventoryController;
+  let stock: StockController;
+  const context = new CorrelationContextService();
   let byCode: Map<string, number>;
 
   beforeAll(async () => {
-    const entities = [Warehouse, WarehouseLink, Material, MaterialComponent, MaterialSubstitute, StockBalance, Team, WorkforceUser];
+    const entities = [Warehouse, WarehouseLink, Material, MaterialComponent, MaterialSubstitute, StockBalance, StockMovement, OutboxEvent, Team, WorkforceUser];
     const tables = getMetadataArgsStorage().tables.filter(({ target }) => entities.some((entity) => entity === target));
     const schemas = tables.map(({ schema }) => schema);
     tables.forEach((table) => { table.schema = schema; });
@@ -32,6 +42,9 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
     }
     await db.query(`
       CREATE SCHEMA "${schema}";
+      CREATE TABLE "${schema}".account (id integer PRIMARY KEY);
+      INSERT INTO "${schema}".account VALUES (1);
+      CREATE TABLE "${schema}".work_order (id integer PRIMARY KEY);
       CREATE TABLE "${schema}".team (
         id serial PRIMARY KEY, name varchar(200) NOT NULL UNIQUE, description text,
         is_active boolean NOT NULL DEFAULT true,
@@ -46,6 +59,14 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
     inventory = new InventoryController(new InventoryService(db));
     await db.transaction(seedInventoryDemo);
     byCode = new Map((await inventory.listMaterials()).map(({ code, id }) => [code, id]));
+    await db.query(`
+      INSERT INTO "${schema}".stock_balance (warehouse_id, material_id, quantity)
+      SELECT id, $1, 2 FROM "${schema}".warehouse WHERE code = 'ARAC-1'
+    `, [id('EK-02')]);
+    await new CreateStockMovements1797000000000().up(migrationRunner);
+    await new CreateWorkOrderOutbox1795600000000().up(migrationRunner);
+    const publisher = { publishOne: jest.fn() } as unknown as WorkOrderEventsPublisher;
+    stock = new StockController(new StockService(db, new WorkOrderOutbox(db, context, publisher)), context);
   });
 
   afterAll(async () => {
@@ -185,5 +206,171 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
 
     await db.manager.delete(StockBalance, key);
     await expect(inventory.deleteMaterial(material.id)).resolves.toBeUndefined();
+  });
+
+  const asAdmin = <T>(fn: () => T) => context.run({
+    correlationId: 'stock-integration', startedAt: performance.now(),
+    actor: { id: 1, role: 'ADMIN', username: 'fixture' },
+  }, fn);
+
+  const warehouse = (code: string) => db.manager.findOneByOrFail(Warehouse, { code });
+
+  function ledgerMismatches(materialId: number) {
+    return db.query(`
+      WITH ledger AS (
+        SELECT warehouse_id, SUM(delta) AS quantity
+        FROM (
+          SELECT to_warehouse_id AS warehouse_id, quantity AS delta
+          FROM "${schema}".stock_movement WHERE material_id = $1 AND to_warehouse_id IS NOT NULL
+          UNION ALL
+          SELECT from_warehouse_id AS warehouse_id, -quantity AS delta
+          FROM "${schema}".stock_movement WHERE material_id = $1 AND from_warehouse_id IS NOT NULL
+        ) movements
+        GROUP BY warehouse_id
+      ), balances AS (
+        SELECT warehouse_id, quantity FROM "${schema}".stock WHERE material_id = $1
+      )
+      SELECT COALESCE(ledger.warehouse_id, balances.warehouse_id) AS "warehouseId"
+      FROM ledger FULL JOIN balances USING (warehouse_id)
+      WHERE ledger.quantity IS DISTINCT FROM balances.quantity
+    `, [materialId]);
+  }
+
+  async function expectLedgerBalance(materialId: number) {
+    expect(await ledgerMismatches(materialId)).toEqual([]);
+  }
+
+  it('migration eski bakiyeyi korur ve açılış hareketiyle deftere işler', async () => {
+    const materialId = id('EK-02');
+    expect(await db.manager.findOneBy(StockBalance, { materialId })).toMatchObject({ quantity: 2, version: 1 });
+    expect(await db.manager.findOneBy(StockMovement, { materialId })).toMatchObject({ type: 'IN', quantity: 2, actorId: null });
+    await expectLedgerBalance(materialId);
+  });
+
+  it('çıkış ve transfer örneklerini atomik uygular, hareketi ve olayları yazar', async () => {
+    const vehicle = await warehouse('ARAC-1');
+    const central = await warehouse('MERKEZ');
+    const materialId = id('KNK-01');
+    await asAdmin(() => stock.stockIn({ warehouseId: vehicle.id, materialId, quantity: 5 }));
+    await asAdmin(() => stock.stockIn({ warehouseId: central.id, materialId, quantity: 100 }));
+    const out = (quantity: number) => asAdmin(() => stock.stockOut({ warehouseId: vehicle.id, materialId, quantity, note: 'Saha' }));
+    await expect(out(3)).resolves.toMatchObject({ balances: [{ warehouseId: vehicle.id, quantity: 2, version: 2 }] });
+    await expect(out(3)).rejects.toMatchObject({
+      error: { statusCode: 409, message: "Yetersiz stok: ARAC-1'de 2 adet KNK-01 var, 3 istendi" },
+    });
+    const transfer = (fromWarehouseId: number, toWarehouseId: number, quantity: number) => asAdmin(() =>
+      stock.transfer({ fromWarehouseId, toWarehouseId, materialId, quantity }));
+    await expect(transfer(vehicle.id, central.id, 3)).rejects.toMatchObject({ error: { statusCode: 409 } });
+    expect(await db.manager.findOneBy(StockBalance, { materialId, warehouseId: central.id })).toMatchObject({ quantity: 100, version: 1 });
+    await expect(transfer(central.id, vehicle.id, 10)).resolves.toMatchObject({
+      movement: { type: 'TRANSFER', quantity: 10, actorId: 1 },
+      balances: expect.arrayContaining([
+        expect.objectContaining({ warehouseId: central.id, quantity: 90, version: 2 }),
+        expect.objectContaining({ warehouseId: vehicle.id, quantity: 12, version: 3 }),
+      ]),
+    });
+    await expect(transfer(vehicle.id, vehicle.id, 1)).rejects.toMatchObject({ error: { statusCode: 400 } });
+    const movements = await stock.movements({ materialId, warehouseId: vehicle.id, type: 'TRANSFER' });
+    expect(movements.total).toBe(1);
+    const found = await stock.list({ warehouseId: vehicle.id, search: 'knk-01', limit: 1 });
+    expect(found).toMatchObject({ total: 1, items: [{ materialId, quantity: 12, version: 3, code: 'KNK-01' }] });
+    const events = (await db.manager.find(OutboxEvent)).map(({ payload }) => payload)
+      .filter((event) => event.eventType === 'stockChanged' && event.materialId === materialId);
+    expect(events).toHaveLength(5);
+    expect(events).toContainEqual(expect.objectContaining({ warehouseId: vehicle.id, quantity: 12, version: 3 }));
+    await expect(db.manager.update(StockMovement, movements.items[0].id, { note: 'değişiklik' })).rejects
+      .toThrow('Stok hareketi değiştirilemez veya silinemez');
+    await expect(db.manager.delete(StockMovement, movements.items[0].id)).rejects
+      .toThrow('Stok hareketi değiştirilemez veya silinemez');
+    await expectLedgerBalance(materialId);
+  });
+
+  it('20 eşzamanlı çıkışta yalnızca stok kadar başarılı olur', async () => {
+    const vehicle = await warehouse('ARAC-1');
+    const material = await inventory.createMaterial({ code: 'RACE', name: 'Eşzamanlı stok', unit: 'PIECE', isKit: false, active: true });
+    const warehouseId = vehicle.id;
+    const materialId = material.id;
+    await asAdmin(() => stock.stockIn({ warehouseId, materialId, quantity: 5 }));
+    const results = await Promise.allSettled(Array.from({ length: 20 }, () =>
+      asAdmin(() => stock.stockOut({ warehouseId, materialId, quantity: 1, note: 'Eşzamanlı çıkış' }))));
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(5);
+    const rejected = results.filter((result) => result.status === 'rejected');
+    expect(rejected).toHaveLength(15);
+    for (const result of rejected) expect(result.reason).toMatchObject({ error: { statusCode: 409 } });
+    expect(await db.manager.findOneBy(StockBalance, { warehouseId, materialId })).toMatchObject({ quantity: 0, version: 6 });
+    expect(await db.manager.countBy(StockMovement, { materialId, type: 'OUT' })).toBe(5);
+    await expectLedgerBalance(materialId);
+  });
+
+  it('kitsiz stok kuralını ve çıkış notunu uygular, ilk transferde hedef satırını oluşturur', async () => {
+    const vehicle = await warehouse('ARAC-1');
+    const central = await warehouse('MERKEZ');
+    const materialId = id('EK-02');
+    await expect(asAdmin(() => stock.stockIn({ warehouseId: vehicle.id, materialId: id('KIT-FBR'), quantity: 1 })))
+      .rejects.toMatchObject({ error: { statusCode: 400 } });
+    await expect(asAdmin(() => stock.stockOut({ warehouseId: vehicle.id, materialId, quantity: 1, note: ' ' })))
+      .rejects.toMatchObject({ error: { statusCode: 400 } });
+    await expect(asAdmin(() => stock.transfer({
+      fromWarehouseId: vehicle.id, toWarehouseId: central.id, materialId, quantity: 1,
+    }))).resolves.toMatchObject({ balances: expect.arrayContaining([
+      expect.objectContaining({ warehouseId: central.id, quantity: 1, version: 1 }),
+    ]) });
+    await expectLedgerBalance(materialId);
+  });
+
+  it('gösterim: koşulsuz oku-yaz aynı stok için 20 sahte başarı ve kayıp güncelleme üretir', async () => {
+    // İki aşama tüm istemcilerin ilk değeri yazmadan önce okumasını garanti eder.
+    const table = `"${schema}".unsafe_stock_demo`;
+    await db.query(`CREATE TABLE ${table} (quantity integer NOT NULL CHECK (quantity >= 0))`);
+    await db.query(`INSERT INTO ${table} VALUES (5)`);
+    const snapshots: { quantity: number }[][] = await Promise.all(
+      Array.from({ length: 20 }, () => db.query(`SELECT quantity FROM ${table}`)),
+    );
+    const writes = await Promise.all(snapshots.map(([{ quantity }]) =>
+      db.query(`UPDATE ${table} SET quantity = $1 RETURNING quantity`, [quantity - 1])));
+    const [{ quantity }] = await db.query(`SELECT quantity FROM ${table}`);
+    expect(writes).toHaveLength(20);
+    expect(quantity).toBe(4);
+  });
+
+  it('kesirli bakiyeyi ve sıfıra inen hareket geçmişini birim değişikliğinden korur', async () => {
+    const { id: warehouseId } = await warehouse('MERKEZ');
+    const material = await inventory.createMaterial({ code: 'UNIT-TEST', name: 'Birim testi', unit: 'METER', isKit: false, active: true });
+    const materialId = material.id;
+    const input = { warehouseId, materialId, quantity: 0.5 };
+    await asAdmin(() => stock.stockIn(input));
+    const changeUnit = () => inventory.updateMaterial({ id: materialId, input: { unit: 'PIECE' } });
+    await expect(changeUnit()).rejects.toMatchObject({ error: { statusCode: 409 } });
+    await asAdmin(() => stock.stockOut({ ...input, note: 'Bakiye sıfırlandı' }));
+    await db.manager.delete(StockBalance, { warehouseId, materialId });
+    await expect(changeUnit()).rejects.toMatchObject({ error: { statusCode: 409 } });
+  });
+
+  it('güvenli miktar sınırını ve toplam bakiye taşmasında transferin geri alınmasını doğrular', async () => {
+    const central = await warehouse('MERKEZ');
+    const vehicle = await warehouse('ARAC-1');
+    const material = await inventory.createMaterial({ code: 'LIMIT-TEST', name: 'Miktar sınırı', unit: 'METER', isKit: false, active: true });
+    const materialId = material.id;
+    for (const quantity of [Number.MAX_SAFE_INTEGER + 1, 0.0000001]) {
+      await expect(asAdmin(() => stock.stockIn({ warehouseId: central.id, materialId, quantity })))
+        .rejects.toMatchObject({ error: { statusCode: 400 } });
+    }
+    await asAdmin(() => stock.stockIn({ warehouseId: central.id, materialId, quantity: 0.000001 }));
+    await asAdmin(() => stock.stockIn({ warehouseId: vehicle.id, materialId, quantity: 1_000_000_000 }));
+    await expect(asAdmin(() => stock.transfer({
+      fromWarehouseId: central.id, toWarehouseId: vehicle.id, materialId, quantity: 0.000001,
+    }))).rejects.toMatchObject({ error: { statusCode: 409 } });
+    expect(await db.manager.findOneBy(StockBalance, { warehouseId: central.id, materialId }))
+      .toMatchObject({ quantity: 0.000001, version: 1 });
+    await expectLedgerBalance(materialId);
+  });
+
+  it('hareketi olan ama stok satırı olmayan depoyu mutabakatta yakalar', async () => {
+    const { id: warehouseId } = await warehouse('MERKEZ');
+    const material = await inventory.createMaterial({ code: 'LEDGER-TEST', name: 'Mutabakat testi', unit: 'METER', isKit: false, active: true });
+    const materialId = material.id;
+    await asAdmin(() => stock.stockIn({ warehouseId, materialId, quantity: 0.000001 }));
+    await db.manager.delete(StockBalance, { warehouseId, materialId });
+    expect(await ledgerMismatches(materialId)).toEqual([{ warehouseId }]);
   });
 });

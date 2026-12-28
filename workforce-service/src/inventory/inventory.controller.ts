@@ -180,18 +180,26 @@ export class InventoryController {
   updateMaterial(@Payload() { id, input }: { id: number; input: Partial<MaterialInput> }) {
     return write(() => this.inventory.transaction(async (manager) => {
       await this.inventory.lockCatalog(manager);
-      const current = await this.inventory.material(id, manager);
+      const current = await this.inventory.lockMaterial(manager, id);
       if (!current) fail(404, 'Malzeme bulunamadı');
       const next = {
         code: input.code ?? current.code, name: input.name ?? current.name, unit: input.unit ?? current.unit,
         isKit: input.isKit ?? current.isKit, active: input.active ?? current.active,
       };
       validateMaterial(next);
+      if (next.isKit && !current.isKit && await this.inventory.hasStockRecord(manager, id)) {
+        fail(409, 'Stok kaydı olan malzeme kite dönüştürülemez');
+      }
       if (current.isKit && !next.isKit && await this.inventory.hasKitComponents(manager, id)) {
         fail(409, 'Bileşenleri olan kitin türü değiştirilemez');
       }
-      if (current.unit !== next.unit && next.unit === 'PIECE' && await this.inventory.hasFractionalUsage(manager, id)) {
-        fail(409, 'Kesirli miktarda kullanılan malzeme adet birimine geçirilemez');
+      if (current.unit !== next.unit) {
+        if (await this.inventory.hasStockRecord(manager, id) || await this.inventory.hasStockHistory(manager, id)) {
+          fail(409, 'Stok kaydı veya hareketi olan malzemenin birimi değiştirilemez');
+        }
+        if (next.unit === 'PIECE' && await this.inventory.hasFractionalUsage(manager, id)) {
+          fail(409, 'Kesirli miktarda kullanılan malzeme adet birimine geçirilemez');
+        }
       }
       return this.inventory.saveMaterial({ ...next, code: next.code.trim(), name: next.name.trim() }, manager, id);
     }));

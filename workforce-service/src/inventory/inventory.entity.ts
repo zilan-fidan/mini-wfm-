@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryColumn, PrimaryGeneratedColumn, type ValueTransformer } from 'typeorm';
+import { Column, CreateDateColumn, Entity, PrimaryColumn, PrimaryGeneratedColumn, type ValueTransformer } from 'typeorm';
 import { pointTransformer, type Coordinates } from '../common/geo/point.transformer';
 
 export const warehouseTypes = ['CENTRAL', 'REGIONAL', 'VEHICLE'] as const;
@@ -84,7 +84,7 @@ export class MaterialSubstitute {
   substituteId: number;
 }
 
-@Entity({ schema: 'workforce', name: 'stock_balance' })
+@Entity({ schema: 'workforce', name: 'stock' })
 export class StockBalance {
   @PrimaryColumn('int')
   warehouseId: number;
@@ -92,7 +92,44 @@ export class StockBalance {
   @PrimaryColumn('int')
   materialId: number;
 
-  // Sıfır bakiye satırın olmamasıyla temsil edilir.
   @Column('numeric', { transformer: numeric })
   quantity: number;
+
+  @Column('int', { default: 1 })
+  version: number;
+}
+
+export const stockMovementTypes = ['IN', 'OUT', 'TRANSFER', 'CONSUME'] as const;
+
+@Entity({ schema: 'workforce', name: 'stock_movement' })
+export class StockMovement {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ type: 'enum', enumName: 'stock_movement_type', enum: [...stockMovementTypes] })
+  type: typeof stockMovementTypes[number];
+
+  @Column('int')
+  materialId: number;
+
+  @Column('int', { nullable: true })
+  fromWarehouseId: number | null;
+
+  @Column('int', { nullable: true })
+  toWarehouseId: number | null;
+
+  @Column('numeric', { transformer: numeric })
+  quantity: number;
+
+  @Column('int', { nullable: true })
+  workOrderId: number | null;
+
+  @Column('int', { nullable: true })
+  actorId: number | null;
+
+  @Column('varchar', { length: 500, nullable: true })
+  note: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  createdAt: Date;
 }
