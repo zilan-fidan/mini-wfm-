@@ -18,6 +18,19 @@ describe('api validateEnv', () => {
     expect(env.NODE_ENV).toBe('development');
   });
 
+  it('servis çağrısı süre sınırı varsayılan 10 saniyedir ve aralık dışı değeri reddeder', () => {
+    expect(validateEnv(validEnv).RPC_TIMEOUT_MS).toBe(10000);
+    expect(validateEnv({ ...validEnv, RPC_TIMEOUT_MS: '2500' }).RPC_TIMEOUT_MS).toBe(2500);
+    expect(() => validateEnv({ ...validEnv, RPC_TIMEOUT_MS: '50' })).toThrow('"RPC_TIMEOUT_MS"');
+  });
+
+  it('TRUST_PROXY verilmezse vekile güvenilmez; hop sayısı veya adres listesi kabul edilir', () => {
+    expect(validateEnv(validEnv).TRUST_PROXY).toBeUndefined();
+    expect(validateEnv({ ...validEnv, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(validateEnv({ ...validEnv, TRUST_PROXY: 'loopback, uniquelocal' }).TRUST_PROXY).toBe('loopback, uniquelocal');
+    expect(() => validateEnv({ ...validEnv, TRUST_PROXY: 'a;b' })).toThrow('"TRUST_PROXY"');
+  });
+
   it('workforce-service adresi eksikse hata verir ve değişkenin adını yazar', () => {
     const { WORKFORCE_SERVICE_HOST: _removed, ...rest } = validEnv;
 

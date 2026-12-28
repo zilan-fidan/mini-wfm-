@@ -76,7 +76,7 @@ export default function AccountsPage() {
       />
 
       <Card className="page-card">
-        <Table
+        <Table className="data-grid" size="middle"
           rowKey="id"
           loading={isFetching}
           dataSource={data}

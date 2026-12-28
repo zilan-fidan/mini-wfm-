@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { Popup, useMap } from 'react-leaflet';
 import { Link } from 'react-router';
 import type { MapWorkOrder } from '../types/work-order';
-import { PRIORITY_LABELS } from '../utils/work-order';
-import { StatusBadge } from './WorkOrderTags';
+import { PRIORITY_LABELS, STATUS_LABELS } from '../utils/work-order';
+import { PriorityBadge, StatusBadge } from './WorkOrderTags';
 
 export default function WorkOrderMarkerClusters({ orders }: { orders: MapWorkOrder[] }) {
   const map = useMap();
@@ -25,10 +25,10 @@ export default function WorkOrderMarkerClusters({ orders }: { orders: MapWorkOrd
 
     group.addLayers(orders.map((order) => marker([order.location.lat, order.location.lng], {
       icon: divIcon({
-        className: `work-order-pin work-order-pin--${order.priority.toLowerCase()}${order.isOverdue ? ' work-order-pin--overdue' : ''}`,
+        className: `work-order-pin work-order-pin--${order.status.toLowerCase()}${order.isOverdue ? ' work-order-pin--overdue' : ''}`,
         iconSize: [20, 20],
       }),
-      title: `${order.code} · ${order.title} · ${PRIORITY_LABELS[order.priority]}${order.isOverdue ? ' · Gecikti' : ''}`,
+      title: `${order.code} · ${order.title} · ${STATUS_LABELS[order.status]} · ${PRIORITY_LABELS[order.priority]}${order.isOverdue ? ' · Gecikti' : ''}`,
     }).on('click', () => setSelected(order))));
     group.addTo(map);
     return () => {
@@ -50,7 +50,7 @@ export default function WorkOrderMarkerClusters({ orders }: { orders: MapWorkOrd
       <div className="work-order-map-popup">
         <strong>{order.code}</strong>
         <span>{order.title}</span>
-        <span><StatusBadge status={order.status} /></span>
+        <span><StatusBadge status={order.status} /> <PriorityBadge priority={order.priority} /></span>
         <span>{order.teamName ?? 'Ekibe atanmadı'}</span>
         <Link to={`/work-orders/${order.id}`}>Detaya git</Link>
       </div>

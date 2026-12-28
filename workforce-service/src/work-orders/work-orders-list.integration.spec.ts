@@ -218,6 +218,46 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
     expect(await db.getRepository(Team).count()).toBe(2);
   });
 
+  it('başlangıç ilk "devam ediyor", bitiş kapanış anıdır; geçmişi olmayanlarda ikisi de null', async () => {
+    const done = await db.getRepository(WorkOrder).save({
+      code: 'IE-TEST-TIMES', title: 'Zaman testi', priority: WorkOrderPriority.LOW,
+      status: WorkOrderStatus.COMPLETED, dueAt: future, createdById,
+    });
+    const fresh = (await service.findAllWorkOrders({ search: 'IE-TEST-LOW' })).data[0];
+    const startedAt = new Date('2026-03-01T08:00:00Z');
+    const finishedAt = new Date('2026-03-01T11:30:00Z');
+    const history = db.getRepository(WorkOrderStatusHistory);
+    const row = (toStatus: WorkOrderStatus, fromStatus: WorkOrderStatus, changedAt: Date) =>
+      ({ workOrderId: done.id, fromStatus, toStatus, changedById: createdById, changedAt });
+    await history.insert([
+      row(WorkOrderStatus.ASSIGNED, WorkOrderStatus.OPEN, new Date('2026-03-01T07:00:00Z')),
+      row(WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.ASSIGNED, startedAt),
+      row(WorkOrderStatus.COMPLETED, WorkOrderStatus.IN_PROGRESS, finishedAt),
+    ]);
+
+    try {
+      const after = await service.findAllWorkOrders({ limit: 100 });
+      expect(after.data.find(({ id }) => id === done.id)).toMatchObject({ startedAt, finishedAt });
+      expect(after.data.find(({ id }) => id === fresh.id)).toMatchObject({ startedAt: null, finishedAt: null });
+    } finally {
+      await history.delete({ workOrderId: done.id });
+      await db.getRepository(WorkOrder).delete({ id: done.id });
+    }
+  });
+
+  it('istenen kimliklerin iş emri özetini ekip adı ve gecikme bilgisiyle döner', async () => {
+    const { data } = await service.findAllWorkOrders({ search: 'IE-TEST-LOW' });
+    const low = data[0];
+
+    const summaries = await service.findWorkOrderSummaries([low.id, 2147483647]);
+    expect(summaries).toEqual([{
+      id: low.id, code: 'IE-TEST-LOW', title: 'Trafo bakımı',
+      status: WorkOrderStatus.OPEN, priority: WorkOrderPriority.LOW,
+      teamName: teamA.name, isOverdue: true,
+    }]);
+    expect(await service.findWorkOrderSummaries([])).toEqual([]);
+  });
+
   describe('Mekânsal iş emri sorguları', () => {
     const kadikoy = { minLng: 29.00, minLat: 40.97, maxLng: 29.05, maxLat: 40.99 };
     const taksim = { lat: 41.037, lng: 28.985 };
@@ -267,6 +307,20 @@ describe('İş emri listesi (PostgreSQL entegrasyon)', () => {
         status: WorkOrderStatus.ASSIGNED, priority: WorkOrderPriority.HIGH,
         teamId: teamA.id, teamName: teamA.name, isOverdue: true, location: inside,
       });
+    });
+
+    it('iptal edilmiş iş emirlerini durum filtresinde istense bile döndürmez', async () => {
+      const location = { lat: 40.98, lng: 29.02 };
+      await db.getRepository(WorkOrder).insert([
+        spatialFixture('GEO-active', { location }),
+        spatialFixture('GEO-cancelled', { location, status: WorkOrderStatus.CANCELLED }),
+      ]);
+
+      const all = await service.findMapWorkOrders(kadikoy);
+      expect(all.items.map(({ code }) => code)).toEqual(['GEO-active']);
+
+      const cancelledOnly = await service.findMapWorkOrders({ ...kadikoy, status: [WorkOrderStatus.CANCELLED] });
+      expect(cancelledOnly.items).toEqual([]);
     });
 
     it('tam 2.000 kayıtta truncated false, 2.001 kayıtta true olur', async () => {

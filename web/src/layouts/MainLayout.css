@@ -279,10 +279,6 @@
   font-weight: 600 !important;
 }
 
-.row-overdue > td {
-  background: #fffafa;
-}
-
 /* Yumuşak etiketler (durum/öncelik) */
 .soft-tag {
   display: inline-flex;

@@ -370,6 +370,18 @@ findNearbyWorkOrders(@Payload() query: NearbyWorkOrdersQuery) {
   return this.workOrdersService.findNearbyWorkOrders(query);
 }
 
+// En fazla 100 kimlik: bildirim listesi de en yeni 100 kayıtla sınırlı
+@MessagePattern('findWorkOrderSummaries')
+findWorkOrderSummaries(@Payload() ids: unknown) {
+  if (
+    !Array.isArray(ids) || ids.length > 100 ||
+    ids.some((id) => !Number.isInteger(id) || id <= 0 || id > 2147483647)
+  ) {
+    throw new RpcException({ statusCode: HttpStatus.BAD_REQUEST, message: 'Geçersiz iş emri ID listesi' });
+  }
+  return this.workOrdersService.findWorkOrderSummaries([...new Set(ids as number[])]);
+}
+
 @MessagePattern('findAllWorkOrders')
 findAllWorkOrders(@Payload() query: FindAllWorkOrdersDto) {
   return this.workOrdersService.findAllWorkOrders(query);

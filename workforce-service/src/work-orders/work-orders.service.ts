@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WorkOrder } from './entities/work-order.entity';
-import { DataSource, EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
+import { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { WorkOrderStatusHistory } from './entities/work-order-status-history.entity';
 import { WorkOrderStatus } from './enums/work-order-status.enum';
 import { RpcException } from '@nestjs/microservices';
@@ -31,9 +31,13 @@ async function resolveAssignment(manager: EntityManager, teamId: number | null |
     throw new RpcException({ statusCode: 400, message: 'Atama için geçerli bir teamId zorunludur' });
   }
 
+  // Ekip FOR SHARE ile kilitlenir (kilit sırası: work_order → team → workforce_user, bkz. teams/team-integrity.ts).
+  // Ekip pasifleştirme, silme ve üye çıkarma FOR UPDATE aldığı için aktiflik ve aktif üye kontrolü
+  // bu işlemlerle sırayla çalışır; aynı ekibe paralel atamalar ise birbirini beklemez.
   const team = await manager.getRepository(Team).findOne({
     select: { id: true, name: true, isActive: true },
     where: { id: teamId },
+    lock: { mode: 'pessimistic_read' },
   });
   if (!team) {
     throw new RpcException({ statusCode: 404, message: 'Ekip bulunamadı' });
@@ -163,11 +167,34 @@ export class WorkOrdersService {
       .andWhere(
         'ST_Intersects(wo.location::geometry, ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326))',
         { minLng, minLat, maxLng, maxLat },
-      );
+      )
+      // İptal edilmiş iş emirleri haritada gösterilmez
+      .andWhere('wo.status <> :cancelled', { cancelled: WorkOrderStatus.CANCELLED });
     this.applyFilters(qb, filters);
 
     const rows = await qb.orderBy('wo.id', 'ASC').limit(limit + 1).getRawMany<WorkOrderMapRow & { teamName: string | null }>();
     return { items: rows.slice(0, limit).map(mapWorkOrder), truncated: rows.length > limit };
+  }
+
+  // Bildirim listesi gibi başka servislerin kayıtlarını iş emri bilgisiyle zenginleştirmek için kısa özet
+  async findWorkOrderSummaries(ids: number[]) {
+    if (ids.length === 0) return [];
+    return this.workOrderRepository
+      .createQueryBuilder(WORK_ORDER_ALIAS)
+      .leftJoin('wo.team', 'team')
+      .select('wo.id', 'id')
+      .addSelect('wo.code', 'code')
+      .addSelect('wo.title', 'title')
+      .addSelect('wo.status', 'status')
+      .addSelect('wo.priority', 'priority')
+      .addSelect('team.name', 'teamName')
+      .addSelect(IS_OVERDUE_SQL, 'isOverdue')
+      .where('wo.id IN (:...ids)', { ids })
+      .orderBy('wo.id', 'ASC')
+      .getRawMany<Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority'> & {
+        teamName: string | null;
+        isOverdue: boolean;
+      }>();
   }
 
   async findNearbyWorkOrders({ lat, lng, radius }: NearbyWorkOrdersQuery) {
@@ -205,7 +232,18 @@ export class WorkOrdersService {
       .createQueryBuilder(WORK_ORDER_ALIAS)
       .leftJoin(`${WORK_ORDER_ALIAS}.team`, 'team')
       .addSelect(['team.id', 'team.name'])
-      .addSelect(IS_OVERDUE_SQL, 'is_overdue');
+      .addSelect(IS_OVERDUE_SQL, 'is_overdue')
+      // Başlangıç: işe ilk başlanan an; bitiş: kapanış (tamamlandı/iptal) anı. Kapalı durumlar son durumdur.
+      .addSelect((sub) => sub
+        .select('MIN(started.changedAt)')
+        .from(WorkOrderStatusHistory, 'started')
+        .where('started.workOrderId = wo.id')
+        .andWhere('started.toStatus = :startedStatus', { startedStatus: WorkOrderStatus.IN_PROGRESS }), 'started_at')
+      .addSelect((sub) => sub
+        .select('MAX(finished.changedAt)')
+        .from(WorkOrderStatusHistory, 'finished')
+        .where('finished.workOrderId = wo.id')
+        .andWhere('finished.toStatus IN (:...finishedStatuses)', { finishedStatuses: CLOSED_WORK_ORDER_STATUSES }), 'finished_at');
 
     // Kullanıcı değerleri her zaman parametre olarak gider
     if (search) {
@@ -251,7 +289,7 @@ export class WorkOrdersService {
       .addOrderBy('wo.id', direction)
       .offset((page - 1) * limit)
       .limit(limit)
-      .getRawAndEntities<{ is_overdue: boolean }>();
+      .getRawAndEntities<{ is_overdue: boolean; started_at: Date | null; finished_at: Date | null }>();
 
     const data = entities.map((workOrder, index) => ({
       id: workOrder.id,
@@ -270,6 +308,8 @@ export class WorkOrdersService {
         ? { id: workOrder.team.id, name: workOrder.team.name }
         : null,
       isOverdue: raw[index]?.is_overdue === true,
+      startedAt: raw[index]?.started_at ?? null,
+      finishedAt: raw[index]?.finished_at ?? null,
     }));
 
     return { data, total, page, limit };
@@ -330,22 +370,6 @@ export class WorkOrdersService {
   }
 
 
-
- async hasOpenWorkOrdersForTeam(teamId: number,): Promise<boolean> {
-  return this.workOrderRepository.exists({
-    where: {
-      teamId,
-      status: In([
-        WorkOrderStatus.OPEN,
-        WorkOrderStatus.ASSIGNED,
-        WorkOrderStatus.IN_PROGRESS,
-      ]),
-    },
-  });
-  
-}
-
- 
 async changeWorkOrderStatus(
   workOrderId: number,
   toStatus: WorkOrderStatus,

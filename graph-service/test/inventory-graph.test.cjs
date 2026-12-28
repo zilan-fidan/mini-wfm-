@@ -117,6 +117,7 @@ test('gerçek PostgreSQL olayları ve aynı veritabanının export sonucu aynı 
     ['CreateInventoryGraphOutbox1797200000000', 'CreateInventoryGraphOutbox1797200000000'],
     ['ProjectInventoryRelationLists1797300000000', 'ProjectInventoryRelationLists1797300000000'],
     ['ProjectAssignedWorkOrderMaterials1797400000000', 'ProjectAssignedWorkOrderMaterials1797400000000'],
+    ['IndexInventoryGraphKeys1797500000000', 'IndexInventoryGraphKeys1797500000000'],
   ];
 
   const postgres = await new GenericContainer('postgis/postgis:16-3.7')
@@ -140,6 +141,20 @@ test('gerçek PostgreSQL olayları ve aynı veritabanının export sonucu aynı 
     for (const [file, className] of migrations) {
       const Migration = require(`../../workforce-service/src/migrations/${file}.ts`)[className];
       await new Migration().up({ query: sql });
+    }
+
+    // Tetikleyicilerin tek kayıt araması, görünümdeki her anahtar ifadesi için indeksi kullanmalı.
+    // Tablolar küçük olduğundan tam taramayı cezalandırıyoruz: ifade indeksle eşleşmiyorsa
+    // planlayıcı indeksi seçemez ve aşağıdaki kontrol hangi indeksin kullanılmadığını söyler.
+    const lookupPlan = await sql(`
+      SET enable_seqscan = off;
+      EXPLAIN (COSTS OFF) SELECT payload FROM workforce.inventory_graph_snapshot WHERE entity_key = 'stock:2:1';
+    `);
+    for (const index of [
+      'graph_key_warehouse', 'graph_key_warehouse_links', 'graph_key_team', 'graph_key_material',
+      'graph_key_material_components', 'graph_key_material_substitutes', 'graph_key_stock', 'graph_key_work_order',
+    ]) {
+      assert.match(lookupPlan, new RegExp(`(?:using|on) ${index}\\b`), `${index} kullanılmıyor:\n${lookupPlan}`);
     }
     await sql(`
       INSERT INTO workforce.team VALUES (1, 'Saha Ekibi 1');

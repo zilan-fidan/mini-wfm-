@@ -19,7 +19,7 @@ export default function LeaveTable({ filters, detailSearch, onPageChange }: Prop
     <>
       {list.isError && <Alert type="error" showIcon message={extractErrorMessage(list.error)}
         action={<Button size="small" onClick={() => void list.refetch()}>Tekrar dene</Button>} />}
-      <Table<Leave>
+      <Table<Leave> className="data-grid" size="middle"
         rowKey="id"
         loading={list.isFetching}
         dataSource={list.data?.items}

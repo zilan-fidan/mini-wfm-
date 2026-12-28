@@ -13,6 +13,7 @@ import { RpcLoggingInterceptor } from './common/correlation/rpc-logging.intercep
 import { AccountsModule } from './account/accounts.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { VehiclesModule } from './vehicles/vehicles.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
@@ -36,6 +37,7 @@ import { LocationQueryLogger } from './common/geo/location-query.logger';
     ShiftsModule,
     LeavesModule,
     InventoryModule,
+    VehiclesModule,
     WorkOrdersModule,
     ReportsModule,
     TypeOrmModule.forRootAsync({
@@ -57,8 +59,11 @@ import { LocationQueryLogger } from './common/geo/location-query.logger';
         synchronize: false,
 
         namingStrategy: new SnakeNamingStrategy(),
-        logging: 'all',
-        logger: new LocationQueryLogger('all'),
+        // Logger kendi ayarına göre filtreler; ikisi aynı değeri almalı (bkz. DB_LOGGING)
+        logging: configService.get('DB_LOGGING', { infer: true }),
+        logger: new LocationQueryLogger(configService.get('DB_LOGGING', { infer: true })),
+        // Yavaş sorgular, sorgu logları kapalıyken de yazılır; 0 verilirse kapanır
+        maxQueryExecutionTime: configService.get('DB_SLOW_QUERY_MS', { infer: true }) || undefined,
         migrations: [__dirname + '/migrations/*{.ts,.js}'],
 
         migrationsRun: true,

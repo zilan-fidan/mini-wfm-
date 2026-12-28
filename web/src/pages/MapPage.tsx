@@ -25,6 +25,8 @@ const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
 
 const EMPTY_ORDERS: MapWorkOrder[] = [];
+// İptal edilmiş iş emirleri haritada gösterilmediği için filtrede de sunulmaz.
+const MAP_STATUS_OPTIONS = STATUS_OPTIONS.filter(({ value }) => value !== 'CANCELLED');
 
 function readFilters(params: URLSearchParams): WorkOrdersMapFilters {
   const statuses = params.getAll('status');
@@ -32,7 +34,7 @@ function readFilters(params: URLSearchParams): WorkOrdersMapFilters {
   const team = params.get('teamId') ?? '';
   const teamId = /^\d+$/.test(team) ? Number(team) : 0;
   return {
-    status: STATUS_OPTIONS.map(({ value }) => value).filter((value) => statuses.includes(value)),
+    status: MAP_STATUS_OPTIONS.map(({ value }) => value).filter((value) => statuses.includes(value)),
     priority,
     teamId: Number.isSafeInteger(teamId) && teamId > 0 && teamId <= 2147483647 ? teamId : undefined,
     overdue: params.get('overdue') === 'true',
@@ -42,7 +44,7 @@ function readFilters(params: URLSearchParams): WorkOrdersMapFilters {
 function writeFilters(params: URLSearchParams, filters: WorkOrdersMapFilters) {
   const next = new URLSearchParams(params);
   for (const key of ['status', 'priority', 'teamId', 'overdue']) next.delete(key);
-  for (const { value } of STATUS_OPTIONS) {
+  for (const { value } of MAP_STATUS_OPTIONS) {
     if (filters.status.includes(value)) next.append('status', value);
   }
   if (filters.priority) next.set('priority', filters.priority);
@@ -153,7 +155,7 @@ export default function MapPage() {
               aria-label="Durum"
               placeholder="Tüm durumlar"
               allowClear
-              options={STATUS_OPTIONS}
+              options={MAP_STATUS_OPTIONS}
               value={filters.status}
               onChange={(status) => updateFilters({ status })}
               maxTagCount="responsive"
@@ -229,7 +231,7 @@ export default function MapPage() {
         ) : null}
       </div>
       <ul className="map-page__legend" aria-label="Harita işaretçileri" style={{ background: token.colorBgElevated }}>
-        {PRIORITY_OPTIONS.map(({ value, label }) => (
+        {MAP_STATUS_OPTIONS.map(({ value, label }) => (
           <li key={value}>
             <span className={`work-order-pin work-order-pin--${value.toLowerCase()}`} aria-hidden="true" />
             {label}

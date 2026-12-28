@@ -5,14 +5,10 @@ import { CreateTeamDto } from './dto/create-team.dto';
 import { UpdateTeamDto } from './dto/update-team.dto';
 import { FindAllTeamsDto } from './dto/find-all-teams.dto';
 import { toWorkforceUserResponse } from '../workforce-users/workforce-user.response';
-import { WorkOrdersService } from '../work-orders/work-orders.service';
 
 @Controller()
 export class TeamsController {
-  constructor(
-    private readonly teamsService: TeamsService,
-    private readonly workOrdersService: WorkOrdersService,
-  ) {}
+  constructor(private readonly teamsService: TeamsService) {}
 
   // EKİP OLUŞTURMA
   @MessagePattern('createTeam')
@@ -80,30 +76,10 @@ export class TeamsController {
   }
 
   // EKİP SİLME
+  // Üye, açık iş emri ve geçmiş iş emri kontrolleri serviste ekip kilidi altında yapılır
   @MessagePattern('removeTeam')
   async remove(@Payload() id: number) {
     const team = await this.getTeamOrThrow(id);
-    // Ekipte personel var mı?
-    const memberCount = await this.teamsService.countMembers(id);
-
-    if (memberCount > 0) {
-      throw new RpcException({
-        statusCode: HttpStatus.CONFLICT,
-        message:
-          `Ekipte ${memberCount} personel var. ` +
-          'Silmeden önce personelleri ekipten çıkarın',
-      });
-    }
-    // Açık iş emri var mı?
-    const hasOpenWorkOrders =
-      await this.workOrdersService.hasOpenWorkOrdersForTeam(id);
-
-    if (hasOpenWorkOrders) {
-      throw new RpcException({
-        statusCode: HttpStatus.CONFLICT,
-        message: 'Açık iş emri bulunan ekip silinemez',
-      });
-    }
     return this.teamsService.remove(team);
   }
 
@@ -177,6 +153,7 @@ export class TeamsController {
       });
     }
 
+    // Üyelik ve son aktif üye kuralı serviste kilit altında yeniden doğrulanır
     return this.teamsService.removeMember(teamId,workforceUserId,);
   }
 

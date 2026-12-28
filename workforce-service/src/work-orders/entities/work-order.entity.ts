@@ -47,9 +47,10 @@ export class WorkOrder {
   })
   teamId: number | null;
 
+  // RESTRICT: iş emri olan ekip silinemez; geçmiş iş emirlerinin ekip bilgisi korunur
   @ManyToOne(() => Team, {
    nullable: true,
-   onDelete: 'SET NULL',
+   onDelete: 'RESTRICT',
   })
   @JoinColumn({ name: 'team_id' })
    team: Team | null;

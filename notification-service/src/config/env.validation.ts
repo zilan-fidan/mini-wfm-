@@ -3,6 +3,7 @@ import * as Joi from 'joi';
 // Doğrulanmış ayarların tipi: ConfigService<NotificationEnv, true> ile tipli okunur
 export type NotificationEnv = {
   NODE_ENV: 'development' | 'production' | 'test';
+  LISTEN_HOST: string;
   PORT: number;
   DB_HOST: string;
   DB_PORT: number;
@@ -20,6 +21,9 @@ export const envValidationSchema = Joi.object<NotificationEnv>({
     .default('development'),
 
   // Bildirim okuma için TCP portu; HTTP portu açılmaz
+  // TCP dinleme adresi. Varsayılan yalnızca bu bilgisayar; Docker'da container ağı için 0.0.0.0 verilir
+  LISTEN_HOST: Joi.string().hostname().default('127.0.0.1'),
+
   PORT: Joi.number().port().default(4002),
 
   DB_HOST: Joi.string().required(),
@@ -28,7 +32,7 @@ export const envValidationSchema = Joi.object<NotificationEnv>({
   DB_PASSWORD: Joi.string().required(),
   DB_DATABASE: Joi.string().required(),
 
-  // ör. amqp://wfm:wfm@localhost:5672
+  // ör. amqp://<kullanıcı>:<parola>@localhost:5672
   RABBITMQ_URL: Joi.string()
     .uri({ scheme: ['amqp', 'amqps'] })
     .required(),

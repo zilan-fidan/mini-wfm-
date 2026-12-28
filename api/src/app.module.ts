@@ -1,7 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import { CorrelationIdMiddleware } from './common/correlation/correlation-id.middleware';
 import { CorrelationModule } from './common/correlation/correlation.module';
 import { HttpLoggingInterceptor } from './common/correlation/http-logging.interceptor';
@@ -16,12 +16,14 @@ import { AuthModule } from './auth/auth.module';
 import { StockModule } from './stock/stock.module';
 import { InventoryGraphModule } from './inventory-graph/inventory-graph.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { VehiclesModule } from './vehicles/vehicles.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { ReportsModule } from './reports/reports.module';
 import { DashboardSummaryModule } from './dashboard/dashboard-summary.module';
 import { RedisModule } from './common/redis/redis.module';
+import { TimeoutClientTcp, type TimeoutTcpOptions } from './common/rpc/timeout-client-tcp';
 import { GeoModule } from './geo/geo.module';
 
 @Module({
@@ -34,11 +36,13 @@ import { GeoModule } from './geo/geo.module';
     ShiftsModule,
     LeavesModule,
     InventoryModule,
+    VehiclesModule,
     InventoryGraphModule,
     StockModule,
     WorkOrdersModule,
 
-    // workforce-service ve notification-service istemcileri bir kez, ayardan kurulur; isGlobal ile tüm modüllerde kullanılır
+    // workforce-service ve notification-service istemcileri bir kez, ayardan kurulur; isGlobal ile tüm modüllerde kullanılır.
+    // TimeoutClientTcp her send() çağrısına RPC_TIMEOUT_MS süre sınırı ekler.
     ClientsModule.registerAsync({
       isGlobal: true,
       clients: [
@@ -46,22 +50,24 @@ import { GeoModule } from './geo/geo.module';
           name: WORKFORCE_SERVICE,
           inject: [ConfigService],
           useFactory: (config: ConfigService<ApiEnv, true>) => ({
-            transport: Transport.TCP,
+            customClass: TimeoutClientTcp,
             options: {
               host: config.get('WORKFORCE_SERVICE_HOST', { infer: true }),
               port: config.get('WORKFORCE_SERVICE_PORT', { infer: true }),
-            },
+              timeoutMs: config.get('RPC_TIMEOUT_MS', { infer: true }),
+            } satisfies TimeoutTcpOptions,
           }),
         },
         {
           name: NOTIFICATION_SERVICE,
           inject: [ConfigService],
           useFactory: (config: ConfigService<ApiEnv, true>) => ({
-            transport: Transport.TCP,
+            customClass: TimeoutClientTcp,
             options: {
               host: config.get('NOTIFICATION_SERVICE_HOST', { infer: true }),
               port: config.get('NOTIFICATION_SERVICE_PORT', { infer: true }),
-            },
+              timeoutMs: config.get('RPC_TIMEOUT_MS', { infer: true }),
+            } satisfies TimeoutTcpOptions,
           }),
         },
       ],

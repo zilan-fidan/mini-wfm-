@@ -119,7 +119,7 @@ async function main() {
     },
   });
   const tcp = await NestFactory.createMicroservice<MicroserviceOptions>(GraphModule, {
-    transport: Transport.TCP, options: { host: '0.0.0.0', port: config.PORT },
+    transport: Transport.TCP, options: { host: config.LISTEN_HOST, port: config.PORT },
   });
 
   await rmq.listen();

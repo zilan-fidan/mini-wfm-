@@ -20,6 +20,9 @@ export type WorkOrder = {
   version: number; // iyimser kilit: güncellemede geri gönderilir
   team: TeamSummary | null;
   isOverdue: boolean;
+  // Durum geçmişinden: işe ilk başlanan ve kapanılan (tamamlandı/iptal) an; liste uç noktası doldurur
+  startedAt: string | null;
+  finishedAt: string | null;
 };
 
 export type MapWorkOrder = Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority' | 'isOverdue'> & {
@@ -41,7 +44,7 @@ export type WorkOrdersMapResponse = {
 };
 
 // Detay: ekip yerine teamId gelir
-export type WorkOrderRecord = Omit<WorkOrder, 'team' | 'isOverdue'> & {
+export type WorkOrderRecord = Omit<WorkOrder, 'team' | 'isOverdue' | 'startedAt' | 'finishedAt'> & {
   teamId: number | null;
   overdueNotifiedAt: string | null;
   createdById: number;

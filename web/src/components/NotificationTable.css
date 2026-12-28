@@ -1,0 +1,11 @@
+.notification-type--work_order_assigned {
+  color: var(--lilac-accent);
+}
+
+.notification-type--work_order_overdue {
+  color: #e05252;
+}
+
+.notification-type--work_order_commented {
+  color: var(--lilac-login);
+}

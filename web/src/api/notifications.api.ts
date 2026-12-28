@@ -1,9 +1,9 @@
 import { http } from './http';
-import type { AccountNotificationsPage, AppNotification } from '../types/notification';
+import type { AccountNotificationsPage, WorkOrderNotificationEvent, WorkforceNotification } from '../types/notification';
 
-// En yeni 100 bildirim, yeniden eskiye
-export async function listNotifications(workforceUserId: number): Promise<AppNotification[]> {
-  const { data } = await http.get<AppNotification[]>('/notifications', { params: { workforceUserId } });
+// En yeni 100 bildirim, yeniden eskiye; iş emrine bağlı olanlarda iş emri özeti bulunur
+export async function listNotifications(workforceUserId: number): Promise<WorkforceNotification[]> {
+  const { data } = await http.get<WorkforceNotification[]>('/notifications', { params: { workforceUserId } });
   return data;
 }
 
@@ -25,4 +25,10 @@ export async function markNotificationRead(id: number) {
 
 export async function markAllNotificationsRead() {
   await http.post('/me/notifications/read-all');
+}
+
+// İş emrinin ürettiği bildirimler; olay başına tek satır, alıcı sayısıyla
+export async function listWorkOrderNotifications(workOrderId: number): Promise<WorkOrderNotificationEvent[]> {
+  const { data } = await http.get<WorkOrderNotificationEvent[]>(`/notifications/work-orders/${workOrderId}`);
+  return data;
 }

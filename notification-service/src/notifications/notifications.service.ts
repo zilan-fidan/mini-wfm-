@@ -123,6 +123,36 @@ export class NotificationsService {
     });
   }
 
+  // Bir olay birden çok alıcıya ayrı kayıt üretir; iş emri geçmişinde olay başına tek satır gösterilir
+  async findByWorkOrder(workOrderId: number) {
+    const rows = await this.notificationRepository
+      .createQueryBuilder('n')
+      .select('n.event_id', 'eventId')
+      .addSelect('n.type', 'type')
+      .addSelect('MIN(n.id)', 'id')
+      .addSelect('(ARRAY_AGG(n.title ORDER BY n.id))[1]', 'title')
+      .addSelect('(ARRAY_AGG(n.body ORDER BY n.id))[1]', 'body')
+      .addSelect('MIN(n.created_at)', 'createdAt')
+      .addSelect('COUNT(*)::int', 'recipientCount')
+      .where('n.entity_type = :entityType', { entityType: 'WORK_ORDER' })
+      .andWhere('n.entity_id = :workOrderId', { workOrderId })
+      .groupBy('n.event_id')
+      .addGroupBy('n.type')
+      .orderBy('"createdAt"', 'DESC')
+      .addOrderBy('"id"', 'DESC')
+      .limit(NOTIFICATION_LIST_LIMIT)
+      .getRawMany<{
+        eventId: string;
+        type: NotificationType;
+        id: number;
+        title: string;
+        body: string;
+        createdAt: Date;
+        recipientCount: number;
+      }>();
+    return rows;
+  }
+
   async findByAccount(accountId: number, unreadOnly: boolean, page: number) {
     const [items, total] = await this.notificationRepository.findAndCount({
       where: { accountId, ...(unreadOnly ? { readAt: IsNull() } : {}) },

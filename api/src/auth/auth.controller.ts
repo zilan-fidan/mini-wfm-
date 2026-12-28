@@ -1,4 +1,5 @@
-import {Controller,Post,Get,Body,HttpCode,HttpStatus,} from '@nestjs/common';
+import {Controller,Post,Get,Body,HttpCode,HttpStatus,UseGuards,} from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -13,8 +14,10 @@ export class AuthController {
     private readonly authService: AuthService,
   ) {} 
 
-  // Token olmadan giriş yapılabilir
+  // Token olmadan giriş yapılabilir.
+  // Kaba kuvvet denemelerine karşı aynı IP'den dakikada en fazla LOGIN_THROTTLE_LIMIT istek kabul edilir.
   @Public()
+  @UseGuards(ThrottlerGuard)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto) {

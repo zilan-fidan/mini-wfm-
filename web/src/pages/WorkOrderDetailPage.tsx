@@ -1,6 +1,6 @@
 import { CompassOutlined, EditOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { Breadcrumb, Button, Card, Col, Descriptions, Empty, Result, Row, Skeleton, Space, Timeline, Typography } from 'antd';
+import { Breadcrumb, Button, Card, Col, Descriptions, Result, Row, Skeleton, Space, Tabs, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -11,23 +11,16 @@ import NearbyStaffCard from '../components/NearbyStaffCard';
 import PageHeader from '../components/PageHeader';
 import StatusChangeModal from '../components/StatusChangeModal';
 import WorkOrderInteractionTabs from '../components/WorkOrderInteractionTabs';
+import WorkOrderNotifications from '../components/WorkOrderNotifications';
+import WorkOrderStatusMovements from '../components/WorkOrderStatusMovements';
 import WorkOrderFormModal from '../components/WorkOrderFormModal';
 import WorkOrderMap from '../components/WorkOrderMap';
 import { CircleMarker } from 'react-leaflet';
 import { OverdueBadge, PriorityBadge, StatusBadge } from '../components/WorkOrderTags';
 import { formatDateTime } from '../utils/date';
-import { availableTransitions, STATUS_LABELS, type Transition } from '../utils/work-order';
-import type { WorkOrderStatus } from '../types/work-order';
+import { availableTransitions, type Transition } from '../utils/work-order';
 
 const CLOSED = ['COMPLETED', 'CANCELLED'];
-
-const TIMELINE_COLORS: Record<WorkOrderStatus, string> = {
-  OPEN: 'var(--lilac-accent)',
-  ASSIGNED: 'var(--assigned-status-color, #2F54EB)',
-  IN_PROGRESS: '#F7B32B',
-  COMPLETED: '#22A06B',
-  CANCELLED: '#9AA3B5',
-};
 
 export default function WorkOrderDetailPage() {
   const { id } = useParams();
@@ -170,34 +163,26 @@ export default function WorkOrderDetailPage() {
               <NearbyStaffCard workOrderId={wo.id} hasLocation={wo.location != null} />
             </Col>
             <Col xs={24} lg={9}>
-              <Card className="page-card" title="Durum geçmişi">
-                {historyLoading ? (
-                  <Skeleton active />
-                ) : !history?.length ? (
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Geçmiş kaydı yok" />
-                ) : (
-                  <Timeline
-                    items={[...(history ?? [])].reverse().map((h) => ({
-                      color: TIMELINE_COLORS[h.toStatus],
-                      children: (
-                        <>
-                          <Typography.Text strong>
-                            {h.fromStatus ? `${STATUS_LABELS[h.fromStatus]} → ` : ''}
-                            {STATUS_LABELS[h.toStatus]}
-                          </Typography.Text>
-                          <div style={{ fontSize: 12, color: '#8a92a6' }}>
-                            {formatDateTime(h.changedAt)} · {h.changedByUsername}
-                          </div>
-                          {h.reason && <div style={{ marginTop: 4 }}>“{h.reason}”</div>}
-                        </>
-                      ),
-                    }))}
-                  />
-                )}
-              </Card>
               <WorkOrderInteractionTabs key={wo.id} order={wo} />
             </Col>
           </Row>
+
+          <Card className="page-card" style={{ marginTop: 16 }}>
+            <Tabs
+              items={[
+                {
+                  key: 'status-movements',
+                  label: 'Durum Hareketleri',
+                  children: <WorkOrderStatusMovements history={history} loading={historyLoading} />,
+                },
+                {
+                  key: 'notifications',
+                  label: 'Bildirimler',
+                  children: <WorkOrderNotifications workOrderId={wo.id} />,
+                },
+              ]}
+            />
+          </Card>
 
           {canPlan && (
             <>

@@ -20,10 +20,4 @@ export class HealthController {
     const workforce = await firstValueFrom(this.client.send<string>({ cmd: 'health' }, {}));
     return { workforce, redis: this.redis.client.status === 'ready' ? 'up' : 'down' };
   }
-
-  // GEÇİCİ: sonra silinecek
-  @Get('debug-404')
-  debug() {
-    return firstValueFrom(this.client.send({ cmd: 'debug.not-found' }, {}));
-  }
 }

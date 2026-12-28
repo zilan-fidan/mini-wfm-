@@ -81,7 +81,7 @@ function WarehouseStock({ id }: { id: number }) {
         ))}
       </Flex>
       {stock.isError && <Alert type="error" showIcon message={extractErrorMessage(stock.error)} />}
-      <Table<StockRow> rowKey="materialId" dataSource={stock.data?.items} loading={stock.isFetching}
+      <Table<StockRow> className="data-grid" size="middle" rowKey="materialId" dataSource={stock.data?.items} loading={stock.isFetching}
         pagination={{ current: page, pageSize: 20, total: stock.data?.total, showSizeChanger: false, onChange: setPage }}
         columns={[
           { title: 'Kod', dataIndex: 'code', render: (code: string, row) => <Link to={`/inventory/materials/${row.materialId}`}>{code}</Link> },
