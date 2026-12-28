@@ -1,6 +1,6 @@
 import { BulbOutlined, CheckCircleFilled } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Empty, Flex, Form, Input, Modal, Skeleton, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Button, Empty, Flex, Form, Input, Modal, Skeleton, Tag, Tooltip, Typography, message } from 'antd';
 import dayjs from 'dayjs';
 import { CircleMarker } from 'react-leaflet';
 import type { LatLngTuple } from 'leaflet';
@@ -47,7 +47,7 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
   const suggestionKey = ['work-orders', 'suggestions', workOrder.id] as const;
 
   // Ekip ataması sırasında en uygun ekipler önerilir
-  const { data: suggestions, isFetching: loadingSuggestions } = useQuery({
+  const { data: suggestions, isFetching: loadingSuggestions, isError: suggestionsFailed, refetch } = useQuery({
     queryKey: suggestionKey,
     queryFn: ({ signal }) => getTeamSuggestions(workOrder.id, signal),
     enabled: open && needsTeam && workOrder.status === 'OPEN',
@@ -104,6 +104,12 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
             </Typography.Title>
             {loadingSuggestions ? (
               <Skeleton active paragraph={{ rows: 2 }} />
+            ) : suggestionsFailed ? (
+              <Alert
+                type="error"
+                message="Ekip önerileri alınamadı."
+                action={<Button size="small" onClick={() => void refetch()}>Tekrar dene</Button>}
+              />
             ) : suggestions && suggestions.suggestions.length > 0 ? (
               <div className="suggestions">
                 {suggestions.suggestions.map((s, i) => (
@@ -137,9 +143,18 @@ export default function StatusChangeModal({ workOrder, transition, onClose }: Pr
                 ))}
               </div>
             ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Uygun ekip önerisi yok" />
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  suggestions && dayjs(suggestions.window.to).valueOf() <= dayjs(suggestions.window.from).valueOf()
+                    ? 'İş emrinin son tarihi geçti. Ekip önerisi için son tarihi güncelleyin.'
+                    : suggestions?.excluded.length
+                      ? 'Son tarihe kadar aktif ekip üyelerinin uygun vardiyası yok.'
+                      : 'Önerilebilecek aktif ekip yok.'
+                }
+              />
             )}
-            {suggestions && suggestions.excluded.length > 0 && (
+            {!suggestionsFailed && suggestions && suggestions.excluded.length > 0 && (
               <Alert
                 type="info"
                 showIcon
