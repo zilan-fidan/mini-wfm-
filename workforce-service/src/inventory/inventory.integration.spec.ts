@@ -1,3 +1,9 @@
+import { Account } from '../account/entities/account.entity';
+import { CreateWorkOrderMaterial1797100000000 } from '../migrations/CreateWorkOrderMaterial1797100000000';
+import { WorkOrder } from '../work-orders/entities/work-order.entity';
+import { WorkOrderMaterial } from '../work-orders/materials/work-order-material.entity';
+import { WorkOrderMaterialsController } from '../work-orders/materials/work-order-materials.controller';
+import { WorkOrderMaterialsService } from '../work-orders/materials/work-order-materials.service';
 import { DataSource, getMetadataArgsStorage, type QueryRunner } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { CorrelationContextService } from '../common/correlation/correlation-context.service';
@@ -23,11 +29,12 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
   let db: DataSource;
   let inventory: InventoryController;
   let stock: StockController;
+  let workMaterials: WorkOrderMaterialsController;
   const context = new CorrelationContextService();
   let byCode: Map<string, number>;
 
   beforeAll(async () => {
-    const entities = [Warehouse, WarehouseLink, Material, MaterialComponent, MaterialSubstitute, StockBalance, StockMovement, OutboxEvent, Team, WorkforceUser];
+    const entities = [Warehouse, WarehouseLink, Material, MaterialComponent, MaterialSubstitute, StockBalance, StockMovement, OutboxEvent, Team, WorkforceUser, WorkOrder, WorkOrderMaterial, Account];
     const tables = getMetadataArgsStorage().tables.filter(({ target }) => entities.some((entity) => entity === target));
     const schemas = tables.map(({ schema }) => schema);
     tables.forEach((table) => { table.schema = schema; });
@@ -44,7 +51,10 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
       CREATE SCHEMA "${schema}";
       CREATE TABLE "${schema}".account (id integer PRIMARY KEY);
       INSERT INTO "${schema}".account VALUES (1);
-      CREATE TABLE "${schema}".work_order (id integer PRIMARY KEY);
+      CREATE TABLE "${schema}".work_order (
+        id integer PRIMARY KEY, code varchar NOT NULL, title varchar NOT NULL, version integer DEFAULT 1,
+        status varchar NOT NULL, team_id integer
+      );
       CREATE TABLE "${schema}".team (
         id serial PRIMARY KEY, name varchar(200) NOT NULL UNIQUE, description text,
         is_active boolean NOT NULL DEFAULT true,
@@ -66,7 +76,11 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
     await new CreateStockMovements1797000000000().up(migrationRunner);
     await new CreateWorkOrderOutbox1795600000000().up(migrationRunner);
     const publisher = { publishOne: jest.fn() } as unknown as WorkOrderEventsPublisher;
-    stock = new StockController(new StockService(db, new WorkOrderOutbox(db, context, publisher)), context);
+    await new CreateWorkOrderMaterial1797100000000().up(migrationRunner);
+    const outbox = new WorkOrderOutbox(db, context, publisher);
+    const stockService = new StockService(db, outbox);
+    stock = new StockController(stockService, context);
+    workMaterials = new WorkOrderMaterialsController(new WorkOrderMaterialsService(db, outbox), stockService, context);
   });
 
   afterAll(async () => {
@@ -102,10 +116,15 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
       { componentId: id('KIT-KNK'), quantity: 2 },
       { componentId: id('FBR-01'), quantity: 12.5 },
     ];
-    await inventory.replaceComponents({ id: id('KIT-FBR'), components: fiberComponents });
-    expect(await inventory.listComponents(id('KIT-FBR'))).toContainEqual({
-      kitId: id('KIT-FBR'), componentId: id('FBR-01'), quantity: 12.5,
-    });
+    const original = await inventory.listComponents(id('KIT-FBR'));
+    try {
+      await inventory.replaceComponents({ id: id('KIT-FBR'), components: fiberComponents });
+      expect(await inventory.listComponents(id('KIT-FBR'))).toContainEqual({
+        kitId: id('KIT-FBR'), componentId: id('FBR-01'), quantity: 12.5,
+      });
+    } finally {
+      await inventory.replaceComponents({ id: id('KIT-FBR'), components: original });
+    }
   });
 
   it('doğrudan ve dolaylı döngüleri PostgreSQL sorgusuyla engeller, mevcut bileşenlere dokunmaz', async () => {
@@ -372,5 +391,116 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
     await asAdmin(() => stock.stockIn({ warehouseId, materialId, quantity: 0.000001 }));
     await db.manager.delete(StockBalance, { warehouseId, materialId });
     expect(await ledgerMismatches(materialId)).toEqual([{ warehouseId }]);
+  });
+
+  it('açık iş emrinin planını tamamen değiştirir, atanınca reddeder ve plan olayını yazar', async () => {
+    const workOrderId = 11;
+    await db.query(`INSERT INTO "${schema}".work_order (id, code, title, status) VALUES (11, 'İE-11', 'Plan', 'OPEN')`);
+    await asAdmin(() => workMaterials.replace({ workOrderId, materials: [{ materialId: id('KIT-FBR'), quantity: 3 }] }));
+    const materials = [{ materialId: id('KNK-01'), quantity: 2 }];
+    await asAdmin(() => workMaterials.replace({ workOrderId, materials }));
+    expect(await workMaterials.list(workOrderId)).toEqual([{ workOrderId, ...materials[0] }]);
+    await db.query(`UPDATE "${schema}".work_order SET status = 'ASSIGNED' WHERE id = 11`);
+    await expect(asAdmin(() => workMaterials.replace({ workOrderId, materials: [] })))
+      .rejects.toMatchObject({ error: { statusCode: 409 } });
+    expect((await db.manager.find(OutboxEvent)).map(({ payload }) => payload)).toContainEqual(expect.objectContaining({
+      eventType: 'workOrderMaterialsChanged', workOrder: expect.objectContaining({ id: workOrderId }), reason: 'PLAN_UPDATED', materials,
+    }));
+  });
+
+  it('İE-12 için eksik kit tüketimini geri alır, yeterli stokta her parçaya bir CONSUME yazar', async () => {
+    const vehicle = await warehouse('ARAC-1');
+    const warehouseId = vehicle.id;
+    const workOrderId = 12;
+    await db.query(
+      `INSERT INTO "${schema}".work_order (id, code, title, status, team_id) VALUES (12, 'İE-12', 'Montaj', 'ASSIGNED', $1)`,
+      [vehicle.teamId],
+    );
+    const levels = [['KNK-01', 12], ['EK-01', 1], ['FBR-01', 100]] as const;
+    for (const [code, quantity] of levels) {
+      const materialId = id(code);
+      const current = (await db.manager.findOneBy(StockBalance, { warehouseId, materialId }))?.quantity ?? 0;
+      if (current < quantity) await asAdmin(() => stock.stockIn({ warehouseId, materialId, quantity: quantity - current }));
+      if (current > quantity) await asAdmin(() => stock.stockOut({ warehouseId, materialId, quantity: current - quantity, note: 'Tüketim testi hazırlığı' }));
+    }
+    const consume = () => asAdmin(() => workMaterials.consume({ workOrderId, materialId: id('KIT-FBR'), quantity: 1 }));
+    const balances = () => Promise.all(levels.map(([code]) => db.manager.findOneByOrFail(StockBalance, { warehouseId, materialId: id(code) })));
+
+    const before = await balances();
+    const outboxCount = await db.manager.count(OutboxEvent);
+    await expect(consume()).rejects.toMatchObject({
+      error: { statusCode: 409, message: "Yetersiz stok: ARAC-1'de 1 adet EK-01 var, 2 gerekli" },
+    });
+    expect(await balances()).toEqual(before);
+    expect(await db.manager.countBy(StockMovement, { workOrderId })).toBe(0);
+    expect(await db.manager.count(OutboxEvent)).toBe(outboxCount);
+
+    await asAdmin(() => stock.stockIn({ warehouseId, materialId: id('EK-01'), quantity: 2 }));
+    const result = await consume();
+    expect(result.movements).toHaveLength(3);
+    expect((await balances()).map(({ quantity }) => quantity)).toEqual([4, 1, 50]);
+    const moves = await db.manager.findBy(StockMovement, { workOrderId });
+    expect(moves).toEqual(expect.arrayContaining(levels.map(([code], index) => expect.objectContaining({
+      type: 'CONSUME', materialId: id(code), fromWarehouseId: warehouseId, quantity: [8, 2, 50][index], actorId: 1,
+    }))));
+    expect(moves).toHaveLength(3);
+  });
+
+  it('açık iş emrinde ve araç deposu bulunmayan ekipte tüketime izin vermez', async () => {
+    await db.query(`
+      INSERT INTO "${schema}".work_order (id, code, title, status)
+      VALUES (13, 'İE-13', 'Açık', 'OPEN'), (14, 'İE-14', 'Araçsız', 'IN_PROGRESS')
+    `);
+    for (const workOrderId of [13, 14]) {
+      await expect(asAdmin(() => workMaterials.consume({ workOrderId, materialId: id('KNK-01'), quantity: 1 })))
+        .rejects.toMatchObject({ error: { statusCode: 409 } });
+    }
+  });
+
+  it('stok hareketi olmasa da iş emri planı varken malzemenin birimini korur', async () => {
+    const material = await inventory.createMaterial({
+      code: 'PLAN-UNIT', name: 'Plan birimi', unit: 'METER', isKit: false, active: true,
+    });
+    const workOrderId = 15;
+    await db.query(`
+      INSERT INTO "${schema}".work_order (id, code, title, status) VALUES (15, 'İE-15', 'Plan birimi', 'OPEN')
+    `);
+    const line = { materialId: material.id, quantity: 0.5 };
+    await asAdmin(() => workMaterials.replace({ workOrderId, materials: [line] }));
+
+    const changeUnit = () => inventory.updateMaterial({ id: material.id, input: { unit: 'PIECE' } });
+    await expect(changeUnit()).rejects.toMatchObject({
+      error: { statusCode: 409, message: 'İş emri planında kullanılan malzemenin birimi değiştirilemez' },
+    });
+    await expect(workMaterials.list(workOrderId)).resolves.toEqual([{ workOrderId, ...line }]);
+    await asAdmin(() => workMaterials.replace({ workOrderId, materials: [] }));
+    await expect(changeUnit()).resolves.toMatchObject({ unit: 'PIECE' });
+  });
+
+  it('kit açılımında temsil edilemeyen miktarı hiçbir stok veya hareket yazmadan reddeder', async () => {
+    const vehicle = await warehouse('ARAC-1');
+    const createMaterial = (code: string, isKit: boolean) =>
+      inventory.createMaterial({ code, name: code, unit: 'METER', isKit, active: true });
+    const leaf = await createMaterial('PRECISION-LEAF', false);
+    const inner = await createMaterial('PRECISION-INNER', true);
+    const root = await createMaterial('PRECISION-ROOT', true);
+    await inventory.replaceComponents({ id: inner.id, components: [{ componentId: leaf.id, quantity: 0.0001 }] });
+    await inventory.replaceComponents({ id: root.id, components: [
+      { componentId: leaf.id, quantity: 1_000_000_000 }, { componentId: inner.id, quantity: 0.0001 },
+    ] });
+    const key = { warehouseId: vehicle.id, materialId: leaf.id };
+    await asAdmin(() => stock.stockIn({ ...key, quantity: 1_000_000_000 }));
+    const workOrderId = 16;
+    await db.query(
+      `INSERT INTO "${schema}".work_order (id, code, title, status, team_id) VALUES (16, 'İE-16', 'Hassasiyet', 'ASSIGNED', $1)`,
+      [vehicle.teamId],
+    );
+    const before = await db.manager.findOneByOrFail(StockBalance, key);
+    const outboxCount = await db.manager.count(OutboxEvent);
+    await expect(asAdmin(() => workMaterials.consume({ workOrderId, materialId: root.id, quantity: 1 })))
+      .rejects.toMatchObject({ error: { statusCode: 400 } });
+    expect(await db.manager.findOneBy(StockBalance, key)).toEqual(before);
+    expect(await db.manager.countBy(StockMovement, { workOrderId })).toBe(0);
+    expect(await db.manager.count(OutboxEvent)).toBe(outboxCount);
   });
 });

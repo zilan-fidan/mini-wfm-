@@ -24,6 +24,11 @@ export class NotificationEventsController {
 
   constructor(private readonly notificationsService: NotificationsService) {}
 
+  @EventPattern<string>('workOrderMaterialsChanged', Transport.RMQ)
+  onWorkOrderMaterialsChanged(@Payload() data: unknown, @Ctx() context: RmqContext) {
+    return handleWithManualAck(context, this.logger, describe('workOrderMaterialsChanged', data), () => Promise.resolve());
+  }
+
   @EventPattern<string>('stockChanged', Transport.RMQ)
   onStockChanged(@Payload() data: unknown, @Ctx() context: RmqContext) {
     // Stok değişikliği olayı kullanıcı bildirimi üretmez.

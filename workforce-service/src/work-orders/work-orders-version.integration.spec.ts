@@ -38,13 +38,13 @@ describe('İş emri optimistic locking (PostgreSQL entegrasyon)', () => {
   const future = new Date(Date.now() + 24 * 60 * 60 * 1000);
   let seq = 0;
 
-  const createWorkOrder = () => {
+  const createWorkOrder = (status = WorkOrderStatus.OPEN) => {
     seq += 1;
     return db.getRepository(WorkOrder).save({
       code: `IE-VER-${String(seq).padStart(3, '0')}`,
       title: `İş emri ${seq}`,
       priority: WorkOrderPriority.MEDIUM,
-      status: WorkOrderStatus.OPEN,
+      status,
       dueAt: future,
       createdById: accountId,
     });
@@ -307,17 +307,23 @@ describe('İş emri optimistic locking (PostgreSQL entegrasyon)', () => {
       expect(assigned.eventType === WORK_ORDER_ASSIGNED && assigned.members.map((m) => m.id)).toEqual(activeIds);
     });
 
-    it('ASSIGNED dışındaki geçişte yalnızca workOrderStatusChanged yayınlanır', async () => {
-      const wo = await createWorkOrder();
-
-      await service.changeWorkOrderStatus(wo.id, WorkOrderStatus.CANCELLED, null, 'İptal', accountId, 'ADMIN', 1);
-
-      expect((await entries()).map(({ payload }) => payload.eventType)).toEqual([WORK_ORDER_STATUS_CHANGED]);
+    it.each([
+      [WorkOrderStatus.OPEN, WorkOrderStatus.CANCELLED, 'İptal'],
+      [WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.COMPLETED, null],
+    ])('%s → %s kapanışında malzeme olayı da kaydedilir', async (from, to, reason) => {
+      const wo = await createWorkOrder(from);
+      await service.changeWorkOrderStatus(wo.id, to, null, reason, accountId, 'ADMIN', 1);
+      const [changed, materials] = (await entries()).map(({ payload }) => payload);
+      expect(changed.eventType).toBe(WORK_ORDER_STATUS_CHANGED);
+      expect(materials).toMatchObject({
+        eventType: 'workOrderMaterialsChanged', reason: 'CLOSED', status: to,
+        workOrder: { id: wo.id, version: 2 },
+      });
     });
 
     it('broker hatasından sonra yeni yayıncı aynı olayı yeniden gönderir', async () => {
-      const wo = await createWorkOrder();
-      await service.changeWorkOrderStatus(wo.id, WorkOrderStatus.CANCELLED, null, 'İptal', accountId, 'ADMIN', 1);
+      const wo = await createWorkOrder(WorkOrderStatus.ASSIGNED);
+      await service.changeWorkOrderStatus(wo.id, WorkOrderStatus.OPEN, null, null, accountId, 'ADMIN', 1);
       const [entry] = await entries();
 
       publishOne.mockResolvedValueOnce(false);
@@ -337,8 +343,8 @@ describe('İş emri optimistic locking (PostgreSQL entegrasyon)', () => {
     });
 
     it('iki yayıncı aynı outbox satırını eşzamanlı göndermez', async () => {
-      const wo = await createWorkOrder();
-      await service.changeWorkOrderStatus(wo.id, WorkOrderStatus.CANCELLED, null, 'İptal', accountId, 'ADMIN', 1);
+      const wo = await createWorkOrder(WorkOrderStatus.ASSIGNED);
+      await service.changeWorkOrderStatus(wo.id, WorkOrderStatus.OPEN, null, null, accountId, 'ADMIN', 1);
 
       const secondPublisher = jest.fn().mockResolvedValue(true);
       const secondOutbox = new WorkOrderOutbox(db, new CorrelationContextService(), {

@@ -9,6 +9,10 @@ import { Team } from '../teams/entities/team.entity';
 import { CorrelationModule } from '../common/correlation/correlation.module';
 import { WorkOrderStatusHistory } from './entities/work-order-status-history.entity';
 import { WorkforceUser } from '../workforce-users/entities/workforce-user.entity';
+import { InventoryModule } from '../inventory/inventory.module';
+import { WorkOrderMaterial } from './materials/work-order-material.entity';
+import { WorkOrderMaterialsController } from './materials/work-order-materials.controller';
+import { WorkOrderMaterialsService } from './materials/work-order-materials.service';
 import { EventsModule } from '../events/events.module';
 import { OverdueWorkOrdersService } from './overdue/overdue-work-orders.service';
 import { OverdueCheckJob } from './overdue/overdue-check.job';
@@ -25,6 +29,7 @@ import { WorkOrderAttachmentsService } from './work-order-attachments.service';
   imports: [
     TypeOrmModule.forFeature([
       WorkOrder,
+      WorkOrderMaterial,
       WorkOrderComment,
       WorkOrderAttachment,
       WorkOrderStatusHistory,
@@ -33,9 +38,10 @@ import { WorkOrderAttachmentsService } from './work-order-attachments.service';
     ]),
     CorrelationModule,
     EventsModule,
+    InventoryModule,
   ],
-  controllers: [WorkOrdersController, TeamSuggestionsController, WorkOrderCommentsController, WorkOrderAttachmentsController],
-  providers: [WorkOrdersService, TeamSuggestionsService, OverdueWorkOrdersService, OverdueCheckJob, WorkOrderCommentsService, WorkOrderAttachmentsService],
+  controllers: [WorkOrdersController, TeamSuggestionsController, WorkOrderCommentsController, WorkOrderAttachmentsController, WorkOrderMaterialsController],
+  providers: [WorkOrdersService, TeamSuggestionsService, OverdueWorkOrdersService, OverdueCheckJob, WorkOrderCommentsService, WorkOrderAttachmentsService, WorkOrderMaterialsService],
   exports: [WorkOrdersService],
 })
 export class WorkOrdersModule {}

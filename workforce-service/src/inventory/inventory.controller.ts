@@ -197,6 +197,9 @@ export class InventoryController {
         if (await this.inventory.hasStockRecord(manager, id) || await this.inventory.hasStockHistory(manager, id)) {
           fail(409, 'Stok kaydı veya hareketi olan malzemenin birimi değiştirilemez');
         }
+        if (await this.inventory.isPlannedForWorkOrder(manager, id)) {
+          fail(409, 'İş emri planında kullanılan malzemenin birimi değiştirilemez');
+        }
         if (next.unit === 'PIECE' && await this.inventory.hasFractionalUsage(manager, id)) {
           fail(409, 'Kesirli miktarda kullanılan malzeme adet birimine geçirilemez');
         }
