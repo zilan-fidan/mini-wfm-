@@ -13,6 +13,7 @@ x-db-env: &db-env
   DB_PASSWORD: postgres
   DB_DATABASE: mini_wfm
   RABBITMQ_URL: amqp://wfm:wfm@rabbitmq:5672
+  GRAPH_RABBITMQ_QUEUE: ${GRAPH_RABBITMQ_QUEUE:-inventory-graph}
 
 services:
   postgres:
@@ -75,6 +76,44 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  neo4j:
+    image: neo4j:5
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-mini-wfm-graph}
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    volumes:
+      - mini_wfm_neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#*/}\" 'RETURN 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  graph-service:
+    profiles: [app]
+    build: ./graph-service
+    environment:
+      <<: *db-env
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-mini-wfm-graph}
+      WORKFORCE_SERVICE_HOST: workforce-service
+      WORKFORCE_SERVICE_PORT: 4001
+      PORT: 4003
+    depends_on:
+      neo4j:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(4003,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
 
   workforce-service:
     profiles: [app]
@@ -165,3 +204,4 @@ volumes:
   mini_wfm_postgres_data:
   mini_wfm_rabbitmq_data:
   mini_wfm_work_order_attachments:
+  mini_wfm_neo4j_data:

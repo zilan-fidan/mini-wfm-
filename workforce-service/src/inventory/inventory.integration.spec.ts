@@ -1,3 +1,4 @@
+import { CreateInventoryGraphOutbox1797200000000 } from '../migrations/CreateInventoryGraphOutbox1797200000000';
 import { Account } from '../account/entities/account.entity';
 import { CreateWorkOrderMaterial1797100000000 } from '../migrations/CreateWorkOrderMaterial1797100000000';
 import { WorkOrder } from '../work-orders/entities/work-order.entity';
@@ -77,6 +78,7 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
     await new CreateWorkOrderOutbox1795600000000().up(migrationRunner);
     const publisher = { publishOne: jest.fn() } as unknown as WorkOrderEventsPublisher;
     await new CreateWorkOrderMaterial1797100000000().up(migrationRunner);
+    await new CreateInventoryGraphOutbox1797200000000().up(migrationRunner);
     const outbox = new WorkOrderOutbox(db, context, publisher);
     const stockService = new StockService(db, outbox);
     stock = new StockController(stockService, context);
@@ -502,5 +504,23 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
     expect(await db.manager.findOneBy(StockBalance, key)).toEqual(before);
     expect(await db.manager.countBy(StockMovement, { workOrderId })).toBe(0);
     expect(await db.manager.count(OutboxEvent)).toBe(outboxCount);
+  });
+
+  it('graf kuyruğuna son stok miktarını yazar, başarısız çıkış için olay eklemez', async () => {
+    const vehicle = await warehouse('ARAC-1');
+    const material = await inventory.createMaterial({ code: 'GRAPH-STOCK', name: 'Graf stok testi', unit: 'PIECE', isKit: false, active: true });
+    const key = `stock:${vehicle.id}:${material.id}`;
+    const input = { warehouseId: vehicle.id, materialId: material.id, quantity: 1 };
+    await asAdmin(() => stock.stockIn(input));
+    await expect(asAdmin(() => stock.stockOut({ ...input, quantity: 2, note: 'Yetersiz' })))
+      .rejects.toMatchObject({ error: { statusCode: 409 } });
+    const events = await db.query(`
+      SELECT kind, payload FROM "${schema}".inventory_graph_outbox WHERE entity_key = $1
+    `, [key]);
+    const [exported] = await db.query(`
+      SELECT kind, payload FROM "${schema}".inventory_graph_snapshot WHERE entity_key = $1
+    `, [key]);
+    expect(events).toEqual([{ kind: 'stockChanged', payload: { ...input, version: 1 } }]);
+    expect(events[0]).toEqual(exported);
   });
 });
