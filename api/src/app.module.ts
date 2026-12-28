@@ -13,6 +13,7 @@ import { TeamsModule } from './teams/teams.module';
 import { WorkforceUsersModule } from './workforce-users/workforce-users.module';
 import { AccountsModule } from './accounts/accounts.module';
 import { AuthModule } from './auth/auth.module';
+import { InventoryModule } from './inventory/inventory.module';
 import { LeavesModule } from './leaves/leaves.module';
 import { ShiftsModule } from './shifts/shifts.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
@@ -30,6 +31,7 @@ import { GeoModule } from './geo/geo.module';
     GeoModule,
     ShiftsModule,
     LeavesModule,
+    InventoryModule,
     WorkOrdersModule,
 
     // workforce-service ve notification-service istemcileri bir kez, ayardan kurulur; isGlobal ile tüm modüllerde kullanılır

@@ -8,6 +8,7 @@ import { Team } from '../teams/entities/team.entity';
 import { WorkOrder } from '../work-orders/entities/work-order.entity';
 import { WorkOrderPriority } from '../work-orders/enums/work-order-priority.enum';
 import { WorkOrderStatus } from '../work-orders/enums/work-order-status.enum';
+import { seedInventoryDemo } from './inventory-demo';
 
 const BATCH_SIZE = 500;
 const DAY_MS = 86_400_000;
@@ -90,16 +91,15 @@ async function seedDemo() {
         );
       }
 
-      const teams = await manager.findBy(Team, { isActive: true });
-      if (teams.length === 0) {
-        throw new Error(
-          'Create at least one active team before seeding demo work orders.',
-        );
-      }
-
       await manager.query(
         'LOCK TABLE workforce.demo_work_order IN SHARE ROW EXCLUSIVE MODE',
       );
+      await seedInventoryDemo(manager);
+      const teams = await manager.findBy(Team, { isActive: true });
+      if (teams.length === 0) {
+        throw new Error('Create at least one active team before seeding demo work orders.');
+      }
+
       let deleted = 0;
       if (values.reset) {
         const [result] = await manager.query(`
@@ -159,7 +159,7 @@ async function seedDemo() {
     });
 
     console.log(
-      `Inserted ${count} demo work orders, removed ${deletedCount} in ${((performance.now() - start) / 1000).toFixed(2)}s.`,
+      `Inserted ${count} demo work orders and loaded inventory definitions, removed ${deletedCount} in ${((performance.now() - start) / 1000).toFixed(2)}s.`,
     );
   } finally {
     await dataSource.destroy();
