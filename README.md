@@ -401,6 +401,61 @@ DBeaver'da toplam iş emri sayısını `workforce.work_order` tablosundan,
 bu komutun ürettiği kayıt sayısını `workforce.demo_work_order` tablosundan
 kontrol edebilirsiniz.
 
+### Gerçek veriyle iş emirleri: NYC 311
+
+Rastgele kayıtlar yerine gerçek dağılımlarla denemek için New York belediyesinin açık
+[311 Service Requests](https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2010-to-Present/erm2-nwe9)
+veri setinden saha işine karşılık gelen talepler (sokak aydınlatması, trafik sinyali,
+yol, kaldırım, su ve kanalizasyon, ağaç, trafik levhası) iş emri olarak aktarılabilir.
+`seed:demo` ile aynı ön koşullar geçerlidir; atanmış iş emirleri için ekibin en az bir
+aktif üyesi olmalıdır.
+
+```bash
+cd workforce-service
+pnpm migration:run
+pnpm seed:nyc311                                   # son 30 günden 2.000 iş emri
+pnpm seed:nyc311 --days 60 --count 5000 --seed 7
+pnpm seed:nyc311 --save nyc311.json                # indirilen veriyi dosyaya da yazar
+pnpm seed:nyc311 --file nyc311.json --reset        # internet olmadan, aynı dosyadan yeniden yükler
+```
+
+| Seçenek | Varsayılan | Açıklama |
+|---|---|---|
+| `--count` | 2000 | Eklenecek iş emri sayısı |
+| `--days` | 30 | İndirilecek dönem (gün). 30 gün yaklaşık 27.000 kayıt, 15 MB |
+| `--seed` | 1 | Örneklemenin tohumu; aynı veri ve tohum aynı kayıtları seçer |
+| `--file` / `--save` | | İndirmek yerine dosyadan oku / indirileni dosyaya yaz |
+| `--reset` | | Önce bu komutun önceki aktarımlarını siler |
+| `--notify-overdue` | | Aktarımda zaten gecikmiş işler için gecikme bildirimi üretilmesine izin verir |
+
+Dönüşüm kuralları `src/seed/nyc311/nyc311.mapping.ts` içindedir:
+
+- **Durum ve geçmiş:** Kaynağın `Open`, `Assigned`/`Pending`, `In Progress` ve `Closed`
+  durumları iş emri durumlarına çevrilir. Kapanış açıklaması mükerrer kayıt, sorunun
+  bulunamaması, müdahale gerekmemesi veya başka kuruma yönlendirme diyorsa iş emri
+  gerekçesiyle **iptal**, değilse **tamamlandı** olur. Açılış ve kapanış anları gerçektir;
+  kaynakta olmayan ara adımlar (atama, işe başlama) bu aralığa sabit oranlarla yerleştirilir
+  ve durum makinesindeki geçiş sırasına uyar.
+- **Saat:** Kaynaktaki New York duvar saati İstanbul saati olarak okunur. Gün içi yoğunluk
+  korunur, hiçbir kayıt ileri tarihli olmaz.
+- **Öncelik ve son tarih:** Kaynakta yoktur. Öncelik şikâyet türünden türetilir; ana boru
+  patlaması, çökme, devrilen ağaç ve dur levhası gibi alt türler acildir. Son tarih
+  öncelikten türetilir (acil 24 saat, yüksek 3 gün, orta 7 gün, düşük 14 gün).
+- **Konum:** Her NYC mahalle kurulu bir demo ilçesine eşlenir. Noktalar kurul içindeki
+  yerleşimleri korunarak ölçeklenir ve ilçe merkezinin 2,9 km çevresine taşınır. Özgün adres
+  açıklamada kalır.
+- **Ekip:** İşler, aktif üyesi olan aktif ekiplere **aktif üye sayısıyla orantılı** dağıtılır;
+  kişi başına iş sayısı ekipler arasında yaklaşık eşit olur. Dağıtım birimi NYC mahalle
+  kuruludur: bir kuruldan gelen işlerin hepsi aynı ekibe gider, böylece bir ekibin işleri
+  haritada kümeler halinde görünür. Önceki aktarımlardan ekiplerde kalan işler de hesaba
+  katılır. Ekip yapısı değiştiyse dağılımı güncellemek için `--reset` ile yeniden yükleyin.
+
+Aktarılan kayıtlar `workforce.imported_work_order` tablosunda kaynaktaki numarasıyla
+tutulur. Aynı talep ikinci kez eklenmez; `--reset` yalnızca bu kayıtları siler. Olay
+(outbox) yayınlanmaz, yani aktarım bildirim üretmez. Verinin kullanım koşulları için
+[NYC Open Data kullanım şartlarına](https://opendata.cityofnewyork.us/overview/#termsofuse)
+bakın.
+
 ## Uçtan uca deneme
 
 Arayüzden şu senaryo ile bütün akış denenebilir:
