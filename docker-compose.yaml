@@ -202,6 +202,22 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  web:
+    profiles: [app]
+    build: ./web
+    image: mini-wfm/web
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   mini_wfm_postgres_data:
   mini_wfm_rabbitmq_data:
