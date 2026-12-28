@@ -3,6 +3,7 @@ import { Controller, Logger } from '@nestjs/common';
 import { Ctx, EventPattern, Payload, RmqContext, Transport } from '@nestjs/microservices';
 import { safeCorrelationId } from '../common/correlation/correlation-id';
 import {
+  WORK_ORDER_LOCATION_CHANGED, parseWorkOrderLocationChangedEvent,
   WORK_ORDER_ASSIGNED, WORK_ORDER_COMMENTED, WORK_ORDER_OVERDUE, WORK_ORDER_STATUS_CHANGED,
   parseWorkOrderAssignedEvent, parseWorkOrderCommentedEvent, parseWorkOrderOverdueEvent,
   parseWorkOrderStatusChangedEvent,
@@ -68,6 +69,13 @@ export class NotificationEventsController {
         `${label} workOrderId=${event.workOrder.id} teamId=${event.team.id} ` +
           `members=${event.members.length} created=${created} duplicate=${duplicate}`,
       );
+    });
+  }
+
+  @EventPattern<string>(WORK_ORDER_LOCATION_CHANGED, Transport.RMQ)
+  onWorkOrderLocationChanged(@Payload() data: unknown, @Ctx() context: RmqContext) {
+    return handleWithManualAck(context, this.logger, describe(WORK_ORDER_LOCATION_CHANGED, data), async () => {
+      await this.notificationsService.createForWorkOrderLocationChanged(parseWorkOrderLocationChangedEvent(data));
     });
   }
 

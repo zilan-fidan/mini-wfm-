@@ -23,7 +23,7 @@ export default function WorkOrderInteractionTabs({ order }: { order: WorkOrderDe
             label: tabLabel('Yorumlar', comments.data?.total),
             children: <WorkOrderComments workOrderId={workOrderId} firstPage={comments} />,
           },
-          { key: 'materials', label: 'Malzemeler', children: <WorkOrderMaterials order={order} /> },
+          { key: 'materials', label: 'Malzemeler', children: <WorkOrderMaterials key={order.id} order={order} /> },
           {
             key: 'attachments',
             label: tabLabel('Ekler', attachments.data?.length),

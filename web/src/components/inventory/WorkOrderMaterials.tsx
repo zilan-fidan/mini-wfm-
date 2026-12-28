@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Flex, Form, InputNumber, List, Select, Table, Tag, message } from 'antd';
+import { Alert, Button, Card, Flex, Form, InputNumber, List, Select, Table, Tag, Typography, message } from 'antd';
+import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { extractErrorMessage } from '../../api/http';
 import {
-  consumeWorkOrderMaterial, getMaterialSources, graphKey, listMaterials, listWorkOrderMaterials,
-  materialKey, materialUnits, movementsKey, replaceWorkOrderMaterials, stockKey, type MaterialLine,
+  consumeWorkOrderMaterial, getMaterialSources, graphKey, listMaterials, listMovements, listWarehouses, listWorkOrderMaterials,
+  materialKey, materialUnits, movementsKey, replaceWorkOrderMaterials, stockKey, warehouseKey, type MaterialLine, type Movement,
 } from '../../api/inventory.api';
 import { useAuth } from '../../auth/AuthContext';
 import type { WorkOrderDetail } from '../../types/work-order';
+import { formatDateTime } from '../../utils/date';
 import { formatInventoryNumber } from './formatInventoryNumber';
 import InventoryDialog from './InventoryDialog';
 
@@ -59,13 +61,27 @@ export default function WorkOrderMaterials({ order }: { order: Pick<WorkOrderDet
   const client = useQueryClient();
   const [dialog, setDialog] = useState<'plan' | 'consume'>();
   const [showSources, setShowSources] = useState(false);
+  const [usagePage, setUsagePage] = useState(1);
   const { id, status, teamId } = order;
   const planKey = ['inventory', 'work-order-materials', id];
   const canUse = status === 'ASSIGNED' || status === 'IN_PROGRESS';
   const plan = useQuery({ queryKey: planKey, queryFn: () => listWorkOrderMaterials(id) });
   const catalog = useQuery({ queryKey: materialKey, queryFn: listMaterials });
-  const sources = useQuery({ queryKey: [...graphKey, 'material-sources', id, status, teamId],
-    queryFn: () => getMaterialSources(id), enabled: canUse && teamId != null && !!plan.data?.length });
+  const usageFilters = { workOrderId: id, type: 'CONSUME' as const, page: usagePage };
+  const usage = useQuery({ queryKey: [...movementsKey, usageFilters], queryFn: () => listMovements(usageFilters) });
+  const warehouses = useQuery({ queryKey: warehouseKey, queryFn: listWarehouses, enabled: !!usage.data?.items.length });
+  const warehouseCodes = new Map(warehouses.data?.map(({ id, code }) => [id, code]));
+  const sources = useQuery({
+    queryKey: [...graphKey, 'material-sources', id, status, teamId],
+    queryFn: () => getMaterialSources(id),
+    enabled: canUse && teamId != null && !!plan.data?.length,
+    // Graf, atamayı ve araç deposu ilişkisindeki değişiklikleri RabbitMQ üzerinden alır.
+    retry: (failureCount, error) => {
+      const statusCode = isAxiosError(error) ? error.response?.status : undefined;
+      return failureCount < 4 && (statusCode === 404 || statusCode === 409);
+    },
+    retryDelay: 1_000,
+  });
   const lookup = new Map(catalog.data?.map((item) => [item.id, item]));
   const options = catalog.data?.map((item) => ({ value: item.id, label: `${item.code} · ${item.name}` })) ?? [];
   const error = plan.error ?? catalog.error;
@@ -73,6 +89,7 @@ export default function WorkOrderMaterials({ order }: { order: Pick<WorkOrderDet
 
   function saved() {
     message.success(dialog === 'plan' ? 'Malzeme planı kaydedildi' : 'Malzeme kullanımı kaydedildi');
+    if (dialog === 'consume') setUsagePage(1);
     close();
     void client.invalidateQueries({ queryKey: planKey });
     void client.invalidateQueries({ queryKey: stockKey });
@@ -81,6 +98,15 @@ export default function WorkOrderMaterials({ order }: { order: Pick<WorkOrderDet
   }
 
   const shortages = sources.data?.shortages ?? [];
+  function renderMaterial(materialId: number) {
+    const item = lookup.get(materialId);
+    return <Link to={`/inventory/materials/${materialId}`}>{item ? `${item.code} · ${item.name}` : `#${materialId}`}</Link>;
+  }
+
+  function renderQuantity(quantity: number, row: { materialId: number }) {
+    const unit = lookup.get(row.materialId)?.unit;
+    return `${formatInventoryNumber(quantity)}${unit ? ' ' + materialUnits[unit] : ''}`;
+  }
 
   return <Flex vertical gap={12}>
     <Flex gap={8} wrap>
@@ -92,18 +118,15 @@ export default function WorkOrderMaterials({ order }: { order: Pick<WorkOrderDet
       }}>Nereden?</Button>}
     </Flex>
     {error && <Alert showIcon type="error" message={extractErrorMessage(error)} />}
-    {canUse && sources.isError && <Alert showIcon type="warning" message={extractErrorMessage(sources.error)}
+    {canUse && sources.isError && !sources.isFetching && <Alert showIcon type="warning" message={extractErrorMessage(sources.error)}
       action={<Button size="small" onClick={() => void sources.refetch()}>Tekrar dene</Button>} />}
+    {canUse && sources.isSuccess && !sources.isFetching && shortages.length === 0 &&
+      <Typography.Text type="secondary">Kaynak önerisine göre araç stoğu planlanan ihtiyacı karşılıyor.</Typography.Text>}
+    <Typography.Title level={5}>Malzeme planı</Typography.Title>
     <Table<MaterialLine> rowKey="materialId" dataSource={plan.data} loading={plan.isFetching} pagination={false}
       locale={{ emptyText: 'Malzeme planı boş' }} columns={[
-        { title: 'Malzeme', dataIndex: 'materialId', render: (itemId: number) => {
-          const item = lookup.get(itemId);
-          return <Link to={`/inventory/materials/${itemId}`}>{item ? `${item.code} · ${item.name}` : `#${itemId}`}</Link>;
-        } },
-        { title: 'Planlanan miktar', dataIndex: 'quantity', render: (quantity: number, row) => {
-          const unit = lookup.get(row.materialId)?.unit;
-          return `${formatInventoryNumber(quantity)}${unit ? ' ' + materialUnits[unit] : ''}`;
-        } },
+        { title: 'Malzeme', dataIndex: 'materialId', render: renderMaterial },
+        { title: 'Planlanan miktar', dataIndex: 'quantity', render: renderQuantity },
       ]} />
     {canUse && showSources && shortages.map(({ material, missing, sources: candidates }) => (
       <Card size="small" key={material.id} title={`${material.code} · Eksik ${formatInventoryNumber(missing)} ${materialUnits[material.unit]}`}>
@@ -116,6 +139,20 @@ export default function WorkOrderMaterials({ order }: { order: Pick<WorkOrderDet
           /></List.Item>} />
       </Card>
     ))}
+    <Typography.Title level={5}>Kullanılan malzemeler</Typography.Title>
+    {usage.isError && <Alert showIcon type="error" message={extractErrorMessage(usage.error)}
+      action={<Button size="small" onClick={() => void usage.refetch()}>Tekrar dene</Button>} />}
+    <Table<Movement> rowKey="id" dataSource={usage.data?.items} loading={usage.isFetching} scroll={{ x: 520 }}
+      locale={{ emptyText: usage.isError ? 'Kullanım kayıtları alınamadı' : 'Henüz malzeme kullanılmadı' }}
+      pagination={{ current: usagePage, pageSize: usage.data?.limit ?? 20, total: usage.data?.total, showSizeChanger: false,
+        hideOnSinglePage: true, onChange: setUsagePage }}
+      columns={[
+        { title: 'Malzeme', dataIndex: 'materialId', render: renderMaterial },
+        { title: 'Kullanılan miktar', dataIndex: 'quantity', render: renderQuantity },
+        { title: 'Kaynak depo', dataIndex: 'fromWarehouseId', render: (warehouseId: number | null) =>
+          warehouseId == null ? '—' : <Link to={`/inventory/warehouses/${warehouseId}`}>{warehouseCodes.get(warehouseId) ?? `#${warehouseId}`}</Link> },
+        { title: 'Tarih', dataIndex: 'createdAt', render: formatDateTime },
+      ]} />
     {canPlan && status === 'OPEN' && dialog === 'plan' && plan.data &&
       <PlanDialog id={id} lines={plan.data} options={options} close={close} saved={saved} />}
     {canPlan && canUse && dialog === 'consume' &&

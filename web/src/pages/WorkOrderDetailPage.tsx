@@ -1,3 +1,4 @@
+import WorkOrderLocationDialog from '../components/WorkOrderLocationDialog';
 import { CompassOutlined, EditOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Breadcrumb, Button, Card, Col, Descriptions, Result, Row, Skeleton, Space, Tabs, Typography } from 'antd';
@@ -27,6 +28,7 @@ export default function WorkOrderDetailPage() {
   const navigate = useNavigate();
   const { user, canPlan } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
   const [transition, setTransition] = useState<Transition | null>(null);
 
   const { data: wo, isLoading, isError } = useQuery({
@@ -63,6 +65,7 @@ export default function WorkOrderDetailPage() {
   }
 
   const isOverdue = wo && !CLOSED.includes(wo.status) && dayjs(wo.dueAt).isBefore(dayjs());
+  const canEditLocation = wo && (CLOSED.includes(wo.status) ? user?.role === 'ADMIN' : canPlan);
   const transitions = wo && user && canPlan ? availableTransitions(wo.status, user.role) : [];
 
   return (
@@ -152,6 +155,11 @@ export default function WorkOrderDetailPage() {
                         </Space>
                       )
                       : 'Konum eklenmemiş'}
+                    {canEditLocation && (
+                      <Button size="small" icon={<EditOutlined />} onClick={() => setLocationOpen(true)}>
+                        {wo.location ? 'Konumu düzenle' : 'Konum ekle'}
+                      </Button>
+                    )}
                   </Descriptions.Item>
                 </Descriptions>
                 {wo.location && (
@@ -184,6 +192,8 @@ export default function WorkOrderDetailPage() {
             />
           </Card>
 
+          {canEditLocation && locationOpen &&
+            <WorkOrderLocationDialog order={wo} onClose={() => setLocationOpen(false)} />}
           {canPlan && (
             <>
               <WorkOrderFormModal open={editOpen} workOrder={wo} onClose={() => setEditOpen(false)} />

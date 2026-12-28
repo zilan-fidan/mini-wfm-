@@ -79,6 +79,7 @@ export type CreateWorkOrderPayload = {
 };
 
 export type UpdateWorkOrderPayload = {
+  locationReason?: string;
   version: number;
   title?: string;
   description?: string;

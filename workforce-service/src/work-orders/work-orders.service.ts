@@ -1,3 +1,4 @@
+import { WorkOrderLocationHistory } from './entities/work-order-location-history.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WorkOrder } from './entities/work-order.entity';
@@ -13,7 +14,7 @@ import { FindAllWorkOrdersDto } from './dto/find-all-work-orders.dto';
 import {CLOSED_WORK_ORDER_STATUSES,IS_OVERDUE_SQL,WORK_ORDER_ALIAS,resolveSortDirection,resolveWorkOrderSortColumn,} from './constants/work-order-list';
 import { workOrderNotFound, workOrderVersionConflict } from './constants/work-order-errors';
 import { WorkOrderOutbox } from '../events/work-order-outbox.service';
-import {WORK_ORDER_ASSIGNED, WORK_ORDER_MATERIALS_CHANGED, WORK_ORDER_STATUS_CHANGED, WorkOrderEventDraft} from '../events/work-order-events';
+import {WORK_ORDER_ASSIGNED, WORK_ORDER_LOCATION_CHANGED, WORK_ORDER_MATERIALS_CHANGED, WORK_ORDER_STATUS_CHANGED, WorkOrderEventDraft} from '../events/work-order-events';
 import type { MapWorkOrdersQuery, NearbyWorkOrdersQuery, WorkOrderFilters } from './dto/spatial-work-orders.dto';
 
 type WorkOrderMapRow = Pick<WorkOrder, 'id' | 'code' | 'title' | 'status' | 'priority' | 'teamId'> & {
@@ -340,6 +341,7 @@ export class WorkOrdersService {
     id: number,
     expectedVersion: number,
     data: Partial<WorkOrder>,
+    locationEdit?: { actorId: number; role: string; reason?: string; locationOnly: boolean },
   ): Promise<WorkOrder> {
     // dueAt ileri bir tarihe alınırsa gecikme işareti sıfırlanır: yeni süre de geçerse tekrar bildirilir.
     // Aynı UPDATE içinde yapılır; ayrı bir sorgu olsaydı arada kontrol işi eski işareti görebilirdi.
@@ -349,6 +351,30 @@ export class WorkOrdersService {
         : data;
 
     return this.dataSource.transaction(async (manager) => {
+      const previous = locationEdit ? await manager.findOne(WorkOrder, {
+        where: { id }, lock: { mode: 'pessimistic_write' },
+      }) : null;
+      if (locationEdit && !previous) throw workOrderNotFound();
+      if (previous && previous.version !== expectedVersion) throw workOrderVersionConflict();
+      const closed = previous !== null && CLOSED_WORK_ORDER_STATUSES.includes(previous.status);
+      const reason = locationEdit?.reason?.trim();
+      if (closed && !(locationEdit?.locationOnly && locationEdit.role === 'ADMIN')) {
+        throw new RpcException({ statusCode: 409, message: 'Kapalı iş emrinin konumunu yalnızca yönetici düzeltebilir' });
+      }
+      const nextLocation = data.location === undefined ? previous?.location : data.location;
+      const nextAddress = data.address === undefined ? previous?.address : data.address;
+      const changed = previous !== null && (
+        nextLocation?.lat !== previous.location?.lat || nextLocation?.lng !== previous.location?.lng ||
+        nextAddress !== previous.address
+      );
+      if (changed && (closed || previous?.status === WorkOrderStatus.IN_PROGRESS) && !reason) {
+        throw new RpcException({ statusCode: 400, message: 'Saha konumu değişikliği için gerekçe zorunludur' });
+      }
+      if (reason && reason.length > 500) {
+        throw new RpcException({ statusCode: 400, message: 'Gerekçe en fazla 500 karakter olabilir' });
+      }
+      if (previous && locationEdit?.locationOnly && !changed) return previous;
+
       // Kontrol ve yazma tek sorguda: sürüm eşleşmezse hiçbir satır değişmez.
       // version = version + 1 ifadesini @VersionColumn sayesinde TypeORM ekler.
       const result = await manager
@@ -365,7 +391,30 @@ export class WorkOrdersService {
       }
 
       // Satır kilidi hâlâ bizde: okunan sürüm tam olarak bizim yazdığımız sürüm
-      return manager.findOneByOrFail(WorkOrder, { id });
+      const updated = await manager.findOneByOrFail(WorkOrder, { id });
+      if (changed && previous && locationEdit) {
+        await manager.insert(WorkOrderLocationHistory, {
+          workOrderId: id,
+          changedById: locationEdit.actorId,
+          reason: reason ?? null,
+          previousLocation: previous.location,
+          newLocation: updated.location,
+          previousAddress: previous.address,
+          newAddress: updated.address,
+        });
+        if (!closed && updated.teamId !== null) {
+          const members = await manager.find(WorkforceUser, {
+            where: { teamId: updated.teamId, isActive: true }, select: { id: true },
+          });
+          await this.workOrderEvents.enqueue(manager, [{ draft: {
+            eventType: WORK_ORDER_LOCATION_CHANGED,
+            occurredAt: new Date().toISOString(),
+            workOrder: { id, code: updated.code, title: updated.title, version: updated.version },
+            memberIds: members.map((member) => member.id),
+          } }]);
+        }
+      }
+      return updated;
     });
   }
 

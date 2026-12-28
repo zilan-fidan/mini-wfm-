@@ -2,7 +2,7 @@ import type { LeaveNotificationEvent } from '../common/events/leave-events';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThan, Not, Repository } from 'typeorm';
-import type { WorkOrderAssignedEvent, WorkOrderCommentedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
+import type { WorkOrderAssignedEvent, WorkOrderCommentedEvent, WorkOrderLocationChangedEvent, WorkOrderOverdueEvent } from '../common/events/work-order-events';
 import { Notification, NotificationType } from './entities/notification.entity';
 
 export const NOTIFICATION_LIST_LIMIT = 100;
@@ -31,6 +31,18 @@ export class NotificationsService {
       entityId: workOrder.id,
       title: `Ekibinize iş emri atandı: ${workOrder.code}`.slice(0, 200),
       body: `"${workOrder.title}" iş emri ${team.name} ekibine atandı.`,
+    })));
+  }
+
+  createForWorkOrderLocationChanged({ eventId, workOrder, memberIds }: WorkOrderLocationChangedEvent) {
+    return this.insertNotifications(memberIds.map((workforceUserId) => ({
+      eventId,
+      workforceUserId,
+      type: NotificationType.WORK_ORDER_LOCATION_CHANGED,
+      entityType: 'WORK_ORDER',
+      entityId: workOrder.id,
+      title: `Saha konumu güncellendi: ${workOrder.code}`.slice(0, 200),
+      body: `"${workOrder.title}" iş emrinin güncel saha konumu ve adresi iş emri detayında bulunur.`,
     })));
   }
 

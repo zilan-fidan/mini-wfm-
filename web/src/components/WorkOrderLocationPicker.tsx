@@ -19,6 +19,7 @@ type Props = {
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   value?: WorkOrderLocation | null;
+  allowRemove?: boolean;
   onAddressSelect?: (address: string) => void;
   onChange?: (value: WorkOrderLocation | null) => void;
 };
@@ -30,6 +31,7 @@ export default function WorkOrderLocationPicker({
   value,
   onChange,
   onAddressSelect,
+  allowRemove = true,
 }: Props) {
   const [input, setInput] = useState('');
   const [searchText, setSearchText] = useState('');
@@ -117,7 +119,7 @@ export default function WorkOrderLocationPicker({
         <Typography.Text type="secondary">
           {value ? `${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}` : 'Konumu seçmek için haritaya tıklayın.'}
         </Typography.Text>
-        {point && onChange && (
+        {allowRemove && point && onChange && (
           <Button size="small" onClick={() => {
             setFocusPoint(undefined);
             onChange(null);

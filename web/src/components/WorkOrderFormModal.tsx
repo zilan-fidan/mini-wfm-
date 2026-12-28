@@ -64,9 +64,6 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
             description: values.description?.trim() ?? '',
             priority: values.priority,
             dueAt: values.dueAt.isSame(workOrder.dueAt) ? undefined : toIso(values.dueAt),
-            location: values.location?.lat === workOrder.location?.lat &&
-              values.location?.lng === workOrder.location?.lng ? undefined : values.location,
-            address: values.address?.trim() || null,
           })
         : createWorkOrder({
             title: values.title.trim(),
@@ -141,16 +138,20 @@ export default function WorkOrderFormModal({ open, workOrder, onClose }: Props) 
         <Form.Item label="Son tarih" name="dueAt" rules={[{ required: true, message: 'Son tarih seçin' }]}>
           <DatePicker showTime={{ format: 'HH:mm', minuteStep: 15 }} format="DD.MM.YYYY HH:mm" style={{ width: '100%' }} />
         </Form.Item>
-        <Form.Item label="Konum" name="location" style={{ marginBottom: 0 }}>
-          {open && <WorkOrderLocationPicker onAddressSelect={(address) => form.setFieldValue('address', address)} />}
-        </Form.Item>
-        <Form.Item
-          label="Adres"
-          name="address"
-          rules={[{ max: 300, message: 'Adres en fazla 300 karakter olabilir' }]}
-        >
-          <Input maxLength={300} />
-        </Form.Item>
+        {!isEdit && (
+          <>
+            <Form.Item label="Konum" name="location" style={{ marginBottom: 0 }}>
+              {open && <WorkOrderLocationPicker onAddressSelect={(address) => form.setFieldValue('address', address)} />}
+            </Form.Item>
+            <Form.Item
+              label="Adres"
+              name="address"
+              rules={[{ max: 300, message: 'Adres en fazla 300 karakter olabilir' }]}
+            >
+              <Input maxLength={300} />
+            </Form.Item>
+          </>
+        )}
       </Form>
     </Modal>
   );

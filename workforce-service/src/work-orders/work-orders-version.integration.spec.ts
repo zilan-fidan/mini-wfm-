@@ -1,3 +1,4 @@
+import { WorkOrderLocationHistory } from './entities/work-order-location-history.entity';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { RpcException } from '@nestjs/microservices';
@@ -53,7 +54,7 @@ describe('İş emri optimistic locking (PostgreSQL entegrasyon)', () => {
   const reload = (id: number) => db.getRepository(WorkOrder).findOneByOrFail({ id });
 
   beforeAll(async () => {
-    const entities = [WorkOrder, WorkOrderStatusHistory, Team, WorkforceUser, Account, OutboxEvent];
+    const entities = [WorkOrder, WorkOrderStatusHistory, WorkOrderLocationHistory, Team, WorkforceUser, Account, OutboxEvent];
     const tables = getMetadataArgsStorage().tables.filter((table) => entities.includes(table.target as typeof WorkOrder));
     const originalSchemas = tables.map((table) => table.schema);
     tables.forEach((table) => { table.schema = schema; });
@@ -91,6 +92,41 @@ describe('İş emri optimistic locking (PostgreSQL entegrasyon)', () => {
       await db.query(`DROP SCHEMA "${schema}" CASCADE`);
       await db.destroy();
     }
+  });
+
+  it('atanan işe konum ekler, geçmişi ve aktif ekip üyesine bildirim olayını aynı işlemde kaydeder', async () => {
+    const order = await createWorkOrder(WorkOrderStatus.ASSIGNED);
+    const team = await db.getRepository(Team).save({ name: 'Konum ekibi', isActive: true });
+    const member = await db.getRepository(WorkforceUser).save({
+      firstname: 'Saha', lastname: 'Personeli', registrationNumber: 'LOCATION-01', teamId: team.id, isActive: true,
+    });
+    await db.query(`UPDATE "${schema}".work_order SET team_id = $1 WHERE id = $2`, [team.id, order.id]);
+    const location = { lat: 41.037, lng: 28.986 };
+    const edit = { actorId: accountId, role: 'PLANNER', locationOnly: true };
+
+    const result = await service.updateWorkOrder(order.id, order.version, { location, address: 'Taksim' }, edit);
+    expect(result).toMatchObject({ status: WorkOrderStatus.ASSIGNED, teamId: team.id, location, version: order.version + 1 });
+    expect(await db.manager.findOneBy(WorkOrderLocationHistory, { workOrderId: order.id }))
+      .toMatchObject({ changedById: accountId, previousLocation: null, newLocation: location, newAddress: 'Taksim' });
+    expect(await entries()).toEqual([expect.objectContaining({ payload: expect.objectContaining({
+      eventType: 'workOrderLocationChanged', memberIds: [member.id],
+    }) })]);
+    expect(await rpcError(service.updateWorkOrder(order.id, order.version, { location }, edit))).toMatchObject({ statusCode: 409 });
+  });
+
+  it('devam eden ve kapalı işlerde gerekçe ister, kapalı konumu yalnızca yöneticiye açar', async () => {
+    const location = { lat: 41.038, lng: 28.987 };
+    const planner = { actorId: accountId, role: 'PLANNER', locationOnly: true };
+    const ongoing = await createWorkOrder(WorkOrderStatus.IN_PROGRESS);
+    expect(await rpcError(service.updateWorkOrder(ongoing.id, ongoing.version, { location }, planner)))
+      .toMatchObject({ statusCode: 400 });
+    const closed = await createWorkOrder(WorkOrderStatus.COMPLETED);
+    expect(await rpcError(service.updateWorkOrder(closed.id, closed.version, { location }, planner)))
+      .toMatchObject({ statusCode: 409 });
+    await expect(service.updateWorkOrder(closed.id, closed.version, { location }, {
+      ...planner, role: 'ADMIN', reason: 'Saha adresi doğrulandı',
+    })).resolves.toMatchObject({ status: WorkOrderStatus.COMPLETED, location });
+    expect(await entries()).toHaveLength(0);
   });
 
   it('her başarılı güncellemede version tam olarak bir artar ve yanıtta döner', async () => {

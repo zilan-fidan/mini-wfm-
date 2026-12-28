@@ -138,7 +138,7 @@ export async function listStock(id: number, params: { page: number; search?: str
   return (await http.get<Page<StockRow>>(`/warehouses/${id}/stock`, { ...quiet, params })).data;
 }
 
-export async function listMovements(params: { page: number; warehouseId?: number; materialId?: number; type?: MovementType; from?: string; to?: string }) {
+export async function listMovements(params: { page: number; warehouseId?: number; materialId?: number; workOrderId?: number; type?: MovementType; from?: string; to?: string }) {
   return (await http.get<Page<Movement>>('/stock/movements', { ...quiet, params })).data;
 }
 

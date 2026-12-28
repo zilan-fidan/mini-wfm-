@@ -1,3 +1,4 @@
+import { WorkOrderLocationHistory } from './entities/work-order-location-history.entity';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { WorkOrder } from './entities/work-order.entity';
@@ -33,6 +34,7 @@ import { WorkOrderAttachmentsService } from './work-order-attachments.service';
       WorkOrderComment,
       WorkOrderAttachment,
       WorkOrderStatusHistory,
+      WorkOrderLocationHistory,
       Team,
       WorkforceUser,
     ]),

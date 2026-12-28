@@ -159,6 +159,31 @@ describe('Bildirim idempotency (PostgreSQL entegrasyon)', () => {
     expect(await countFor(event.eventId)).toBe(0);
   });
 
+  it('konum değişikliğinin tekrar tesliminde ekip üyelerine mükerrer bildirim yazmaz', async () => {
+    const assigned = assignedEvent();
+    const event = {
+      eventId: assigned.eventId,
+      eventType: 'workOrderLocationChanged',
+      workOrder: assigned.workOrder,
+      memberIds: [11, 12],
+    };
+    const controller = new NotificationEventsController(service);
+    const first = rmqContext();
+    const replay = rmqContext();
+    await controller.onWorkOrderLocationChanged(event, first.context);
+    await controller.onWorkOrderLocationChanged(event, replay.context);
+
+    expect(first.channel.ack).toHaveBeenCalledTimes(1);
+    expect(replay.channel.ack).toHaveBeenCalledTimes(1);
+    const rows = await db.getRepository(Notification).find({
+      where: { eventId: event.eventId }, order: { workforceUserId: 'ASC' },
+    });
+    expect(rows).toEqual([11, 12].map((workforceUserId) => expect.objectContaining({
+      workforceUserId, type: NotificationType.WORK_ORDER_LOCATION_CHANGED,
+      entityType: 'WORK_ORDER', entityId: event.workOrder.id,
+    })));
+  });
+
   it('ekibin her üyesi için bir bildirim oluşturur', async () => {
     const event = assignedEvent();
 

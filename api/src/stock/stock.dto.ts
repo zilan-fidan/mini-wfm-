@@ -95,6 +95,14 @@ export class MovementsQuery extends PaginationDto {
   @Max(2147483647)
   materialId?: number;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  workOrderId?: number;
+
   @ApiPropertyOptional({ enum: movementTypes })
   @IsOptional()
   @IsIn(movementTypes)

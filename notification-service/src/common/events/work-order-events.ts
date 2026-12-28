@@ -2,6 +2,7 @@ export const WORK_ORDER_STATUS_CHANGED = 'workOrderStatusChanged';
 export const WORK_ORDER_ASSIGNED = 'workOrderAssigned';
 export const WORK_ORDER_OVERDUE = 'workOrderOverdue';
 export const WORK_ORDER_COMMENTED = 'workOrderCommented';
+export const WORK_ORDER_LOCATION_CHANGED = 'workOrderLocationChanged';
 
 //  her olay benzersiz eventId taşır; tüketici aynı eventId'yi ikinci kez işlemez
 interface EventEnvelope {
@@ -83,6 +84,22 @@ function parseEnvelope(data: unknown, eventType: string): Record<string, unknown
     throw new InvalidEventError(`${eventType}: geçersiz recipientAccountIds`);
   }
   return data;
+}
+
+export interface WorkOrderLocationChangedEvent extends EventEnvelope {
+  eventType: typeof WORK_ORDER_LOCATION_CHANGED;
+  workOrder: WorkOrderSnapshot;
+  memberIds: number[];
+}
+
+export function parseWorkOrderLocationChangedEvent(data: unknown): WorkOrderLocationChangedEvent {
+  const event = parseEnvelope(data, WORK_ORDER_LOCATION_CHANGED);
+  const order = event.workOrder as Record<string, unknown>;
+  if (typeof order.code !== 'string' || typeof order.title !== 'string' ||
+      !Array.isArray(event.memberIds) || !event.memberIds.every(isPositiveInt)) {
+    throw new InvalidEventError(`${WORK_ORDER_LOCATION_CHANGED}: geçersiz iş emri veya ekip üyeleri`);
+  }
+  return event as unknown as WorkOrderLocationChangedEvent;
 }
 
 export function parseWorkOrderAssignedEvent(data: unknown): WorkOrderAssignedEvent {

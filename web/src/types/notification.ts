@@ -1,6 +1,6 @@
 import type { WorkOrder } from './work-order';
 
-export type NotificationType = 'WORK_ORDER_ASSIGNED' | 'WORK_ORDER_OVERDUE' | 'WORK_ORDER_COMMENTED';
+export type NotificationType = 'WORK_ORDER_ASSIGNED' | 'WORK_ORDER_OVERDUE' | 'WORK_ORDER_COMMENTED' | 'WORK_ORDER_LOCATION_CHANGED';
 
 export type AppNotification = {
   id: number;
@@ -51,4 +51,5 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   WORK_ORDER_ASSIGNED: 'Atama',
   WORK_ORDER_OVERDUE: 'Gecikme',
   WORK_ORDER_COMMENTED: 'Yorum',
+  WORK_ORDER_LOCATION_CHANGED: 'Konum güncellemesi',
 };

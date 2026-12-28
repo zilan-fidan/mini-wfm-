@@ -9,7 +9,7 @@ export const MAX_STOCK_QUANTITY = 1_000_000_000;
 type Balance = { quantity: number; version: number };
 type NewMovement = Omit<StockMovement, 'id' | 'createdAt'>;
 export type MovementFilters = {
-  warehouseId?: number; materialId?: number; type?: StockMovement['type']; from?: string; to?: string;
+  warehouseId?: number; materialId?: number; workOrderId?: number; type?: StockMovement['type']; from?: string; to?: string;
   page?: number; limit?: number;
 };
 
@@ -94,7 +94,7 @@ export class StockService {
   }
 
   async movements(
-    { warehouseId, materialId, type, from, to, page = 1, limit = 20 }: MovementFilters,
+    { warehouseId, materialId, workOrderId, type, from, to, page = 1, limit = 20 }: MovementFilters,
     exclusiveEnd: boolean,
   ) {
     const query = this.db.getRepository(StockMovement).createQueryBuilder('movement');
@@ -102,6 +102,7 @@ export class StockService {
       query.andWhere('(movement.fromWarehouseId = :warehouseId OR movement.toWarehouseId = :warehouseId)', { warehouseId });
     }
     if (materialId !== undefined) query.andWhere('movement.materialId = :materialId', { materialId });
+    if (workOrderId !== undefined) query.andWhere('movement.workOrderId = :workOrderId', { workOrderId });
     if (type !== undefined) query.andWhere('movement.type = :type', { type });
     if (from) query.andWhere('movement.createdAt >= :from', { from });
     if (to) query.andWhere(`movement.createdAt ${exclusiveEnd ? '<' : '<='} :to`, { to });

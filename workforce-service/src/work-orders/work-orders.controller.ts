@@ -21,6 +21,7 @@ type CreateWorkOrderPayload = {
   address?: string | null;
 };
 type UpdateWorkOrderPayload = {
+  locationReason?: string;
   id: number;
   version: number;
   data: {
@@ -174,10 +175,16 @@ async updateWorkOrder(payload: UpdateWorkOrderPayload) {
     });
   }
 
-  // 3. Kapanmış iş emirleri güncellenemez
+  const hasLocationInput = data.location !== undefined || data.address !== undefined;
+  const actor = hasLocationInput ? this.correlationContext.getActor() : undefined;
+  const locationOnly = hasLocationInput && Object.keys(data).every((key) => key === 'location' || key === 'address');
+  if (hasLocationInput && (!actor || !['ADMIN', 'PLANNER'].includes(actor.role))) {
+    throw new RpcException({ statusCode: actor ? 403 : 401, message: 'Saha konumunu düzenleme yetkiniz yok' });
+  }
+
   if (
-    workOrder.status === WorkOrderStatus.COMPLETED ||
-    workOrder.status === WorkOrderStatus.CANCELLED
+    (workOrder.status === WorkOrderStatus.COMPLETED || workOrder.status === WorkOrderStatus.CANCELLED) &&
+    !(locationOnly && actor?.role === 'ADMIN')
   ) {
     throw new RpcException({
       statusCode: HttpStatus.CONFLICT,
@@ -266,7 +273,11 @@ async updateWorkOrder(payload: UpdateWorkOrderPayload) {
 
   // 9. Güncelleme işlemi
     // Güncelleme: sürüm kontrolü UPDATE sorgusunun WHERE koşulunda yapılır
-  return this.workOrdersService.updateWorkOrder(id, version, updateData);
+  return actor
+    ? this.workOrdersService.updateWorkOrder(id, version, updateData, {
+      actorId: actor.id, role: actor.role, reason: payload.locationReason, locationOnly,
+    })
+    : this.workOrdersService.updateWorkOrder(id, version, updateData);
 
 }
   

@@ -129,6 +129,7 @@ export class WorkOrdersController {
     return this.client.send('updateWorkOrder', {
       id,
       version: dto.version,
+      ...(dto.locationReason !== undefined && { locationReason: dto.locationReason }),
       data: {
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.description !== undefined && {

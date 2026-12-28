@@ -465,6 +465,12 @@ describe('Envanter tanımları (PostgreSQL/PostGIS)', () => {
       type: 'CONSUME', materialId: id(code), fromWarehouseId: warehouseId, quantity: [8, 2, 50][index], actorId: 1,
     }))));
     expect(moves).toHaveLength(3);
+
+    const usage = await stock.movements({ workOrderId, type: 'CONSUME', page: 1, limit: 2 });
+    expect(usage).toMatchObject({ total: 3, page: 1, limit: 2 });
+    expect(usage.items.map(({ id }) => id)).toEqual(moves.map(({ id }) => id).sort((a, b) => b - a).slice(0, 2));
+    await expect(stock.movements({ workOrderId: 2147483647, type: 'CONSUME' }))
+      .resolves.toMatchObject({ total: 0, items: [] });
   });
 
   it('açık iş emrinde ve araç deposu bulunmayan ekipte tüketime izin vermez', async () => {

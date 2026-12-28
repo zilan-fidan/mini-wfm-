@@ -22,6 +22,12 @@ export class UpdateWorkOrderDto {
   @MaxLength(200)
   title?: string;
 
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  locationReason?: string;
+
   // İş emri açıklaması
   @IsOptional()
   @IsString()
