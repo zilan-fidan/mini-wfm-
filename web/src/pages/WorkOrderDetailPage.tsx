@@ -1,7 +1,7 @@
 import WorkOrderLocationDialog from '../components/WorkOrderLocationDialog';
 import { CompassOutlined, EditOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { Breadcrumb, Button, Card, Col, Descriptions, Result, Row, Skeleton, Space, Tabs, Typography } from 'antd';
+import { Breadcrumb, Button, Card, Col, Descriptions, Flex, Result, Row, Skeleton, Space, Tabs, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -132,13 +132,13 @@ export default function WorkOrderDetailPage() {
                   <Descriptions.Item label="Açıklama" span={2}>
                     {wo.description || '-'}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Adres" span={2}>
+                  <Descriptions.Item label="Adres" span="filled">
                     {wo.address || '-'}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Saha konumu" span={2}>
-                    {wo.location
-                      ? (
-                        <Space wrap>
+                  <Descriptions.Item label="Saha konumu" span="filled">
+                    <Flex wrap align="center" gap="small">
+                      {wo.location ? (
+                        <>
                           <span>{wo.location.lat.toFixed(5)}, {wo.location.lng.toFixed(5)}</span>
                           <Button
                             size="small"
@@ -152,14 +152,14 @@ export default function WorkOrderDetailPage() {
                           >
                             Yol tarifi al
                           </Button>
-                        </Space>
-                      )
-                      : 'Konum eklenmemiş'}
-                    {canEditLocation && (
-                      <Button size="small" icon={<EditOutlined />} onClick={() => setLocationOpen(true)}>
-                        {wo.location ? 'Konumu düzenle' : 'Konum ekle'}
-                      </Button>
-                    )}
+                        </>
+                      ) : <Typography.Text type="secondary">Konum eklenmemiş</Typography.Text>}
+                      {canEditLocation && (
+                        <Button size="small" icon={<EditOutlined />} onClick={() => setLocationOpen(true)}>
+                          {wo.location ? 'Konumu düzenle' : 'Konum ekle'}
+                        </Button>
+                      )}
+                    </Flex>
                   </Descriptions.Item>
                 </Descriptions>
                 {wo.location && (
